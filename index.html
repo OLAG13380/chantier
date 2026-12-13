@@ -490,7 +490,7 @@ async function pousser(){
   if(t.type==='photos')try{await g(P(t.cid,'p_'+t.rid+'.jpg'),{method:'DELETE'})}catch(e){}
   await del('tomb',t.id)}
  // chantiers, photos, réunions modifiés
- for(const n of SYNC)for(const x of (await all(n)).filter(x=>x.dirty)){
+ for(const n of SYNC)for(const x of (await all(n)).filter(x=>x.dirty||x.dirty===undefined)){
   if(n==='reunions'&&x.etat==='rec')continue;
   const cid=n==='chantiers'?x.id:x.chantierId,m={...x};delete m.dirty;
   if(n==='photos'){delete m.blob;delete m.thumb;m.blobSig=sig(x.blob);
@@ -501,7 +501,7 @@ async function pousser(){
    if(x.ref&&x.refUp!==m.refSig){await envoi(cid,m.refFic,x.ref,x.ref.type||'audio/webm');x.refUp=m.refSig}}
   delete m.blobUp;delete m.audioUp;delete m.refUp;
   const nom=fic[n](x.id);ET[cid+'/'+nom]=await envoi(cid,nom,JSON.stringify(m),'application/json');
-  const y=await get(n,x.id);if(y&&y.maj===x.maj){Object.assign(y,{dirty:0,blobUp:x.blobUp,audioUp:x.audioUp,refUp:x.refUp});await put(n,y,true)}}
+  const y=await get(n,x.id);if(y&&y.maj===x.maj&&y.dirty===x.dirty){Object.assign(y,{dirty:0,blobUp:x.blobUp,audioUp:x.audioUp,refUp:x.refUp});await put(n,y,true)}}
 }
 async function telecharge(item){const r=await fetch(item['@microsoft.graph.downloadUrl']);if(!r.ok)throw new Error('téléchargement '+r.status);return r}
 async function tirer(){
@@ -550,7 +550,8 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 /* ---------- Démarrage ---------- */
 addEventListener('beforeunload',e=>{if(REC.mr&&REC.mr.state!=='inactive'){e.preventDefault();e.returnValue=''}});
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){const avait=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').catch(()=>{});
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(avait&&!REC.mr)location.reload()})}
 const CODE_H='f125933d3f6fe9aa6ff602e37c7ba6c560072576973643c6755fff9508d19921';
 async function hacher(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t.trim().toUpperCase()));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 async function verrou(){
