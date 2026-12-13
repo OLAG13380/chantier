@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ACTEIS Chantier</title>
+<meta name="theme-color" content="#0b5d63">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ACTEIS Chantier">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f6,#0d1416);--card:light-dark(#fff,#16211f);--ink:light-dark(#14161a,#e8eeee);--mut:light-dark(#5b6670,#9aa8a8);--line:light-dark(#dde3e3,#263432);--pri:#0b5d63;--pri2:light-dark(#e3f1f1,#123336);--rec:#d7263d;--acc:#f2a900}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{background:transparent;border:0;color:#fff;min-width:44px;min-height:44px;font-size:22px;cursor:pointer}
+main{max-width:900px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.mut{color:var(--mut);font-size:14px}
+h2{font-size:18px;margin:4px 0 10px}
+button.b{min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;font:600 16px system-ui,sans-serif;cursor:pointer}
+button.p{background:var(--pri);border-color:var(--pri);color:#fff}
+button.r{background:var(--rec);border-color:var(--rec);color:#fff}
+button.w{width:100%}
+button:disabled{opacity:.45}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+input,textarea,select{width:100%;font:16px system-ui,sans-serif;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink)}
+textarea{min-height:90px;resize:vertical}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.tabs{display:flex;gap:6px;margin:0 0 12px}
+.tabs button{flex:1;min-height:44px;border:0;border-radius:9px;background:var(--pri2);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer}
+.tabs button.on{background:var(--pri);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.ph{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer}
+.ph img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.ph div{padding:6px 8px;font-size:13px;line-height:1.3;height:3.9em;overflow:hidden}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--pri2);color:var(--ink)}
+.tag.Anomalie{background:#fde2e4;color:#8c1020}
+.list>div{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+.list>div:first-child{border-top:0}
+.big{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center;letter-spacing:1px}
+.meter{height:12px;border-radius:6px;background:var(--pri2);overflow:hidden;margin:10px 0}
+.meter i{display:block;height:100%;width:0;background:var(--pri);transition:width .08s}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--rec);animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.2}}
+.ok{color:#1b8a4a;font-weight:700}
+.warn{background:#fff4d6;color:#5a4300;border-radius:9px;padding:10px;font-size:14px}
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;gap:10px}
+.fab button{min-height:56px;border-radius:28px;box-shadow:0 4px 14px #0004}
+img.full{width:100%;border-radius:10px;display:block}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14161a;color:#fff;padding:10px 16px;border-radius:10px;z-index:9;font-size:15px;max-width:90vw}
+.chk{display:flex;gap:10px;align-items:center;margin:8px 0}.chk input{width:22px;height:22px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><button id="back" aria-label="Retour" hidden>&#8592;</button><h1 id="ttl">ACTEIS Chantier</h1><button id="set" aria-label="Réglages">&#9881;</button></header>
+<main id="app"><p class="mut">Chargement…</p></main>
+<input type="file" id="fCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="fGal" accept="image/*" multiple hidden>
+<input type="file" id="fImp" accept=".json,application/json" hidden>
+<input type="file" id="fAud" accept="audio/*" capture hidden>
+<script>
+{
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const pad=n=>String(n).padStart(2,'0');
+const dFr=t=>{const d=new Date(t);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()};
+const hFr=t=>{const d=new Date(t);return pad(d.getHours())+'h'+pad(d.getMinutes())};
+const dIso=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const dur=s=>{s=Math.round(s);const h=Math.floor(s/3600);return (h?h+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)};
+const fname=s=>String(s||'sans-nom').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_').slice(0,50);
+function toast(m,ms=2600){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),ms)}
+const CATS=['Avant','Pendant','Après','Anomalie','Matériel','Divers'];
+
+/* ---------- Base de données locale (IndexedDB) ---------- */
+const db=new Promise((ok,ko)=>{const r=indexedDB.open('acteis-chantier',1);
+ r.onupgradeneeded=()=>{const d=r.result;
+  d.createObjectStore('chantiers',{keyPath:'id'});
+  d.createObjectStore('photos',{keyPath:'id'}).createIndex('c','chantierId');
+  d.createObjectStore('reunions',{keyPath:'id'}).createIndex('c','chantierId');
+  d.createObjectStore('chunks',{keyPath:'id'}).createIndex('r','reunionId');
+  d.createObjectStore('reglages',{keyPath:'k'});};
+ r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+const rq=r=>new Promise((ok,ko)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+const st=async(n,m='readonly')=>(await db).transaction(n,m).objectStore(n);
+const put=async(n,v)=>rq((await st(n,'readwrite')).put(v));
+const get=async(n,k)=>rq((await st(n)).get(k));
+const del=async(n,k)=>rq((await st(n,'readwrite')).delete(k));
+const all=async n=>rq((await st(n)).getAll());
+const by=async(n,i,v)=>rq((await st(n)).index(i).getAll(v));
+async function conf(){const r=await get('reglages','conf');return Object.assign({tech:'',mailRapport:'',mailPC:''},r&&r.v)}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+/* ---------- Navigation ---------- */
+let cur={v:'home',p:{}};
+function nav(v,p={},replace){cur={v,p};history[replace?'replaceState':'pushState']({v,p},'');render()}
+addEventListener('popstate',e=>{if(REC.mr&&REC.mr.state!=='inactive'){history.pushState(cur,'');toast('Arrêtez d\'abord l\'enregistrement');return}cur=e.state||{v:'home',p:{}};render()});
+$('#back').onclick=()=>history.back();
+$('#set').onclick=()=>nav('reglages');
+function head(t,back){$('#ttl').textContent=t;$('#back').hidden=!back}
+async function render(){const f=V[cur.v]||V.home;scrollTo(0,0);try{await f(cur.p)}catch(e){app.innerHTML='<div class="card">Erreur : '+esc(e.message)+'</div>';console.error(e)}}
+
+/* ---------- Partage / envoi ---------- */
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+async function envoyer(files,titre,texte,mail){
+ if(navigator.canShare&&navigator.canShare({files})){
+  try{await navigator.share({files,title:titre,text:texte});return}catch(e){if(e.name==='AbortError')return}
+ }
+ files.forEach((f,i)=>setTimeout(()=>dl(f,f.name),i*400));
+ const m='mailto:'+encodeURIComponent(mail||'')+'?subject='+encodeURIComponent(titre)+'&body='+encodeURIComponent(texte+'\n\n(Pièces jointes : '+files.map(f=>f.name).join(', ')+' — fichiers enregistrés dans Téléchargements)');
+ setTimeout(()=>{location.href=m},files.length*400+300);
+ toast('Fichiers enregistrés dans Téléchargements — joignez-les au mail',5000);
+}
+const b64=blob=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(blob)});
+const unb64=async u=>(await fetch(u)).blob();
+
+/* ---------- Écrans ---------- */
+const V={};
+V.home=async()=>{
+ head('ACTEIS Chantier',false);
+ await recuperer();
+ const cs=(await all('chantiers')).sort((a,b)=>b.maj-a.maj);
+ const ph=await all('photos'),re=await all('reunions');
+ app.innerHTML=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">Mes chantiers</h2><button class="b" id="imp">Importer</button></div>
+ <div class="list" style="margin-top:8px">${cs.map(c=>`<div data-id="${esc(c.id)}"><div class="grow"><b>${esc(c.nom)}</b><div class="mut">${esc(c.client||'')}${c.client?' · ':''}${ph.filter(p=>p.chantierId===c.id).length} photo(s) · ${re.filter(r=>r.chantierId===c.id).length} réunion(s)</div></div><span class="mut">${dFr(c.maj)}</span></div>`).join('')||'<p class="mut">Aucun chantier. Créez-en un avec le bouton en bas.</p>'}</div></div>
+ <p class="mut">Tout est enregistré sur cet appareil et fonctionne sans réseau. Pour passer un chantier du téléphone au PC : ouvrez-le, onglet « Envoyer », puis « Transférer vers le PC ».</p>
+ <div class="fab"><button class="b p" id="nv">+ Nouveau chantier</button></div>`;
+ app.querySelectorAll('.list>div[data-id]').forEach(d=>d.onclick=()=>nav('chantier',{id:d.dataset.id,tab:'photos'}));
+ $('#nv').onclick=()=>nav('editChantier',{});
+ $('#imp').onclick=()=>$('#fImp').click();
+};
+
+V.editChantier=async p=>{
+ const c=p.id?await get('chantiers',p.id):{};
+ head(p.id?'Modifier le chantier':'Nouveau chantier',true);
+ app.innerHTML=`<form class="card" id="f">
+ <label for="nom">Nom du chantier *</label><input id="nom" required value="${esc(c.nom)}" placeholder="Ex. Remplacement batteries onduleur salle B">
+ <label for="cli">Client / site</label><input id="cli" value="${esc(c.client)}">
+ <label for="adr">Adresse</label><input id="adr" value="${esc(c.adresse)}">
+ <label for="ref">N° d'affaire / commande</label><input id="ref" value="${esc(c.ref)}">
+ <div class="row" style="margin-top:16px"><button class="b p grow">Enregistrer</button>${p.id?'<button type="button" class="b" id="sup">Supprimer</button>':''}</div></form>`;
+ $('#f').onsubmit=async e=>{e.preventDefault();
+  const n={...c,id:c.id||uid(),nom:$('#nom').value.trim(),client:$('#cli').value.trim(),adresse:$('#adr').value.trim(),ref:$('#ref').value.trim(),cree:c.cree||Date.now(),maj:Date.now()};
+  await put('chantiers',n);p.id?history.back():nav('chantier',{id:n.id,tab:'photos'},true)};
+ if(p.id)$('#sup').onclick=async()=>{if(!confirm('Supprimer ce chantier, ses photos et ses réunions ?'))return;
+  for(const x of await by('photos','c',p.id))await del('photos',x.id);
+  for(const x of await by('reunions','c',p.id))await del('reunions',x.id);
+  await del('chantiers',p.id);history.go(-2)};
+};
+
+let photoChantier=null;
+V.chantier=async p=>{
+ const c=await get('chantiers',p.id);if(!c)return nav('home',{},true);
+ head(c.nom,true);
+ const tab=p.tab||'photos';
+ const T=`<div class="tabs">${[['photos','Photos'],['reunions','Réunions'],['envoi','Envoyer']].map(([k,l])=>`<button class="${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>`;
+ let h=`<div class="mut" style="margin-bottom:10px">${esc([c.client,c.adresse,c.ref&&('Affaire '+c.ref)].filter(Boolean).join(' · '))} <a href="#" id="ed">modifier</a></div>`+T;
+ if(tab==='photos'){
+  const ps=(await by('photos','c',c.id)).sort((a,b)=>a.date-b.date);
+  h+=`<div class="grid">${ps.map(x=>`<div class="ph" data-id="${esc(x.id)}"><img alt="" data-k="${esc(x.id)}"><div><span class="tag ${esc(x.cat)}">${esc(x.cat)}</span> ${esc(hFr(x.date))}<br>${esc(x.comment||'— sans commentaire —')}</div></div>`).join('')||'<p class="mut">Aucune photo. Utilisez « Photo » en bas.</p>'}</div>
+  <div style="height:80px"></div><div class="fab"><button class="b" id="gal">Galerie</button><button class="b p" id="cam">Photo</button></div>`;
+  app.innerHTML=h;
+  for(const x of ps){const i=app.querySelector(`img[data-k="${CSS.escape(x.id)}"]`);i.src=URL.createObjectURL(x.thumb||x.blob)}
+  app.querySelectorAll('.ph').forEach(d=>d.onclick=()=>nav('photo',{id:d.dataset.id}));
+  photoChantier=c.id;$('#cam').onclick=()=>$('#fCam').click();$('#gal').onclick=()=>$('#fGal').click();
+ }else if(tab==='reunions'){
+  const rs=(await by('reunions','c',c.id)).sort((a,b)=>b.date-a.date);
+  h+=`<div class="card"><div class="list">${rs.map(r=>`<div data-id="${esc(r.id)}"><div class="grow"><b>${esc(r.titre)}</b><div class="mut">${dFr(r.date)} ${hFr(r.date)} · ${r.audio?'enregistrée ('+dur(r.duree||0)+')':r.etat==='rec'?'enregistrement…':'pas encore enregistrée'}</div></div></div>`).join('')||'<p class="mut">Aucune réunion.</p>'}</div></div>
+  <button class="b p w" id="nr">+ Nouvelle réunion / compte rendu</button>`;
+  app.innerHTML=h;
+  app.querySelectorAll('.list>div[data-id]').forEach(d=>d.onclick=()=>nav('reunion',{id:d.dataset.id}));
+  $('#nr').onclick=()=>nav('editReunion',{chantierId:c.id});
+ }else{
+  const ps=await by('photos','c',c.id);const auj=ps.filter(x=>dIso(x.date)===dIso(Date.now())).length;
+  h+=`<div class="card"><h2>Rapport photos par mail</h2>
+  <p class="mut">Un rapport (fichier qui s'ouvre sur tout PC ou téléphone) avec chaque photo, sa catégorie, l'heure et le commentaire.</p>
+  <div class="chk"><input type="checkbox" id="aj"><label for="aj" style="margin:0;color:inherit">Seulement les photos d'aujourd'hui (${auj})</label></div>
+  <div class="chk"><input type="checkbox" id="jp"><label for="jp" style="margin:0;color:inherit">Joindre aussi les photos en JPG</label></div>
+  <button class="b p w" id="rap" ${ps.length?'':'disabled'}>Envoyer le rapport (${ps.length} photo(s))</button></div>
+  <div class="card"><h2>Transférer vers le PC (ou un autre téléphone)</h2>
+  <p class="mut">Crée un seul fichier avec tout le chantier : photos, commentaires, réunions et enregistrements. Envoyez-le par mail ou OneDrive, puis sur l'autre appareil : accueil → « Importer ».</p>
+  <button class="b w" id="exp">Transférer le chantier complet</button></div>`;
+  app.innerHTML=h;
+  $('#rap').onclick=()=>rapport(c,$('#aj').checked,$('#jp').checked);
+  $('#exp').onclick=()=>exporter(c);
+ }
+ $('#ed').onclick=e=>{e.preventDefault();nav('editChantier',{id:c.id})};
+ app.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>nav('chantier',{id:c.id,tab:b.dataset.t},true));
+};
+
+/* Photos : prise, réduction, géolocalisation */
+async function reduire(file,max){
+ let bmp;try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){bmp=await createImageBitmap(file)}
+ const k=Math.min(1,max/Math.max(bmp.width,bmp.height));const cv=document.createElement('canvas');
+ cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+ return new Promise(ok=>cv.toBlob(ok,'image/jpeg',max>600?.82:.7));
+}
+async function ajoutPhotos(files){
+ if(!files.length||!photoChantier)return;toast('Enregistrement de la photo…',1200);
+ let last;
+ for(const f of files){
+  const x={id:uid(),chantierId:photoChantier,blob:await reduire(f,1800),thumb:await reduire(f,400),date:f.lastModified&&files.length>1?f.lastModified:Date.now(),cat:'Pendant',comment:''};
+  await put('photos',x);last=x.id;
+  if(navigator.geolocation)navigator.geolocation.getCurrentPosition(async g=>{const y=await get('photos',x.id);if(y){y.gps=[+g.coords.latitude.toFixed(6),+g.coords.longitude.toFixed(6)];await put('photos',y)}},()=>{},{timeout:15000,maximumAge:60000});
+ }
+ const c=await get('chantiers',photoChantier);c.maj=Date.now();await put('chantiers',c);
+ files.length===1?nav('photo',{id:last,neuve:1}):render();
+}
+$('#fCam').onchange=e=>{ajoutPhotos([...e.target.files]);e.target.value=''};
+$('#fGal').onchange=e=>{ajoutPhotos([...e.target.files]);e.target.value=''};
+
+V.photo=async p=>{
+ const x=await get('photos',p.id);if(!x)return history.back();
+ head('Photo · '+dFr(x.date)+' '+hFr(x.date),true);
+ app.innerHTML=`<div class="card"><img class="full" id="im" alt="Photo du chantier">
+ <label>Catégorie</label><div class="row" id="cats">${CATS.map(k=>`<button type="button" class="b ${k===x.cat?'p':''}" data-c="${k}" style="min-height:40px;padding:0 12px">${k}</button>`).join('')}</div>
+ <label for="com">Commentaire (le micro du clavier permet de dicter)</label><textarea id="com" placeholder="Ex. Batterie bloc 12 gonflée, à remplacer">${esc(x.comment)}</textarea>
+ <div class="mut" style="margin-top:6px">${x.gps?'Position : '+x.gps.join(', '):'Position non disponible'}</div>
+ <div class="row" style="margin-top:14px"><button class="b p grow" id="ok">Enregistrer</button>${p.neuve?'<button class="b" id="enc">Enregistrer + nouvelle photo</button>':''}<button class="b" id="sup">Supprimer</button></div></div>`;
+ $('#im').src=URL.createObjectURL(x.blob);
+ let cat=x.cat;
+ app.querySelectorAll('#cats button').forEach(b=>b.onclick=()=>{cat=b.dataset.c;app.querySelectorAll('#cats button').forEach(o=>o.classList.toggle('p',o===b))});
+ const save=async()=>{const y=await get('photos',x.id);y.cat=cat;y.comment=$('#com').value.trim();await put('photos',y)};
+ $('#ok').onclick=async()=>{await save();history.back()};
+ if(p.neuve)$('#enc').onclick=async()=>{await save();photoChantier=x.chantierId;history.back();setTimeout(()=>$('#fCam').click(),300)};
+ $('#sup').onclick=async()=>{if(confirm('Supprimer cette photo ?')){await del('photos',x.id);history.back()}};
+};
+
+/* Rapport photos HTML autonome */
+async function rapport(c,aujourdhui,jpg){
+ const cf=await conf();
+ let ps=(await by('photos','c',c.id)).sort((a,b)=>a.date-b.date);
+ if(aujourdhui)ps=ps.filter(x=>dIso(x.date)===dIso(Date.now()));
+ if(!ps.length)return toast('Aucune photo à envoyer');
+ toast('Préparation du rapport…',1500);
+ let fig='';let i=0;
+ for(const x of ps){i++;fig+=`<figure><img src="${await b64(x.blob)}" alt="Photo ${i}"><figcaption><b>Photo ${i}</b> · <span class="t">${esc(x.cat)}</span> · ${dFr(x.date)} ${hFr(x.date)}${x.gps?` · <a href="https://maps.google.com/?q=${x.gps.join(',')}">position GPS</a>`:''}<p>${esc(x.comment||'—')}</p></figcaption></figure>`}
+ const titre=`Rapport photos – ${c.nom} – ${dFr(Date.now())}`;
+ const html=`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titre)}</title><style>body{font:15px/1.5 Segoe UI,Arial,sans-serif;color:#14161a;max-width:900px;margin:0 auto;padding:20px}header{border-bottom:4px solid #0b5d63;padding-bottom:10px;margin-bottom:16px}h1{color:#0b5d63;font-size:24px;margin:0 0 6px}table{border-collapse:collapse}td{padding:3px 14px 3px 0;vertical-align:top}figure{margin:0 0 22px;page-break-inside:avoid;border:1px solid #dde3e3;border-radius:8px;overflow:hidden}figure img{width:100%;display:block}figcaption{padding:10px 12px}figcaption p{margin:6px 0 0}.t{background:#e3f1f1;padding:1px 8px;border-radius:10px;font-weight:600}footer{color:#5b6670;font-size:12px;margin-top:20px}</style></head><body><header><div style="font-weight:700;color:#0b5d63">ACTEIS ENR</div><h1>Rapport photos de chantier</h1><table><tr><td>Chantier</td><td><b>${esc(c.nom)}</b></td></tr>${c.client?`<tr><td>Client / site</td><td>${esc(c.client)}</td></tr>`:''}${c.adresse?`<tr><td>Adresse</td><td>${esc(c.adresse)}</td></tr>`:''}${c.ref?`<tr><td>Affaire</td><td>${esc(c.ref)}</td></tr>`:''}<tr><td>Date du rapport</td><td>${dFr(Date.now())}</td></tr>${cf.tech?`<tr><td>Technicien</td><td>${esc(cf.tech)}</td></tr>`:''}<tr><td>Photos</td><td>${ps.length}</td></tr></table></header>${fig}<footer>ACTEIS ENR – Plan-de-Cuques · rapport généré par ACTEIS Chantier</footer></body></html>`;
+ const files=[new File([html],`Rapport_${fname(c.nom)}_${dIso(Date.now())}.html`,{type:'text/html'})];
+ if(jpg)ps.forEach((x,k)=>files.push(new File([x.blob],`${fname(c.nom)}_${pad(k+1)}_${fname(x.cat)}.jpg`,{type:'image/jpeg'})));
+ const texte=`Bonjour,\n\nVeuillez trouver ci-joint le rapport photos du chantier « ${c.nom} »${c.client?' ('+c.client+')':''} du ${dFr(Date.now())} : ${ps.length} photo(s).\n\n${ps.map((x,k)=>`Photo ${k+1} – ${x.cat} – ${hFr(x.date)} : ${x.comment||'—'}`).join('\n')}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`;
+ await envoyer(files,titre,texte,cf.mailRapport);
+}
+
+/* Transfert complet d'un chantier */
+async function exporter(c){
+ toast('Préparation du fichier…',1500);
+ const ps=await by('photos','c',c.id),rs=await by('reunions','c',c.id);
+ const o={format:'acteis-chantier',version:1,exporte:Date.now(),chantier:c,photos:[],reunions:[]};
+ for(const x of ps)o.photos.push({...x,blob:await b64(x.blob),thumb:x.thumb?await b64(x.thumb):null});
+ for(const r of rs)o.reunions.push({...r,audio:r.audio?await b64(r.audio):null,ref:r.ref?await b64(r.ref):null});
+ const f=new File([JSON.stringify(o)],`Chantier_${fname(c.nom)}_${dIso(Date.now())}.json`,{type:'application/json'});
+ const cf=await conf();
+ if(f.size>20e6)toast('Fichier de '+Math.round(f.size/1e6)+' Mo : préférez OneDrive au mail',5000);
+ await envoyer([f],'Transfert chantier '+c.nom,'Fichier de transfert ACTEIS Chantier : à ouvrir avec « Importer » sur l\'autre appareil.',cf.mailPC);
+}
+$('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const o=JSON.parse(await f.text());if(o.format!=='acteis-chantier')throw new Error('ce n\'est pas un fichier ACTEIS Chantier');
+  const ex=await get('chantiers',o.chantier.id);
+  if(ex&&!confirm('Ce chantier existe déjà ici. Mettre à jour avec le fichier (les photos et réunions présentes ici sont conservées) ?'))return;
+  await put('chantiers',{...(ex||{}),...o.chantier,maj:Date.now()});
+  for(const x of o.photos)await put('photos',{...x,blob:await unb64(x.blob),thumb:x.thumb?await unb64(x.thumb):null});
+  for(const r of o.reunions)await put('reunions',{...r,audio:r.audio?await unb64(r.audio):null,ref:r.ref?await unb64(r.ref):null,etat:r.audio?'fini':r.etat==='rec'?'':r.etat});
+  toast(`Importé : ${o.photos.length} photo(s), ${o.reunions.length} réunion(s)`);nav('chantier',{id:o.chantier.id,tab:'photos'});
+ }catch(err){toast('Import impossible : '+err.message,5000)}};
+
+/* ---------- Réunions ---------- */
+V.editReunion=async p=>{
+ const r=p.id?await get('reunions',p.id):{};const c=await get('chantiers',r.chantierId||p.chantierId);
+ head(p.id?'Modifier la réunion':'Nouvelle réunion',true);
+ const now=new Date(r.date||Date.now());const loc=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,16);
+ app.innerHTML=`<form class="card" id="f">
+ <label for="ti">Objet de la réunion *</label><input id="ti" required value="${esc(r.titre||'Réunion de chantier')}">
+ <label for="da">Date et heure</label><input id="da" type="datetime-local" value="${loc}">
+ <label for="li">Lieu</label><input id="li" value="${esc(r.lieu??c.adresse??'')}">
+ <label for="me">Meneur de la réunion (nom, société)</label><input id="me" value="${esc(r.meneur)}" placeholder="Ex. M. Durand – VINCI">
+ <label for="pa">Participants (un par ligne : nom – société)</label><textarea id="pa">${esc((r.participants||[]).join('\n'))}</textarea>
+ <label for="od">Ordre du jour</label><textarea id="od">${esc(r.ordre)}</textarea>
+ <button class="b p w" style="margin-top:16px">Enregistrer</button></form>`;
+ $('#f').onsubmit=async e=>{e.preventDefault();
+  const n={...r,id:r.id||uid(),chantierId:c.id,titre:$('#ti').value.trim(),date:new Date($('#da').value).getTime()||Date.now(),lieu:$('#li').value.trim(),meneur:$('#me').value.trim(),participants:$('#pa').value.split('\n').map(s=>s.trim()).filter(Boolean),ordre:$('#od').value.trim(),marqueurs:r.marqueurs||[],notes:r.notes||''};
+  await put('reunions',n);p.id?history.back():nav('reunion',{id:n.id},true)};
+};
+
+const REC={};
+const mimeOk=()=>['audio/webm;codecs=opus','audio/webm','audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/ogg;codecs=opus'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||'';
+const extOf=m=>m.includes('mp4')?'m4a':m.includes('mpeg')?'mp3':m.includes('wav')?'wav':m.includes('amr')?'amr':m.includes('3gp')?'3gp':m.includes('aac')?'aac':m.includes('ogg')?'ogg':'webm';
+function aideMicro(e){
+ const and=/Android/i.test(navigator.userAgent),ios=/iPhone|iPad/i.test(navigator.userAgent);
+ let m;
+ if(!window.isSecureContext||!navigator.mediaDevices)m="Le micro est bloqué car l'appli n'est pas ouverte depuis son adresse https (ouverte depuis un fichier ou un aperçu). Ouvrez l'appli installée depuis son adresse internet.";
+ else if(e&&e.name==='NotAllowedError')m=and?"Micro refusé. Dans Chrome : touchez le cadenas à gauche de l'adresse → Autorisations → Micro → Autoriser. Vérifiez aussi Paramètres Android → Applications → Chrome → Autorisations → Micro → Autoriser.":ios?"Micro refusé. Réglages iPhone → Safari → Micro → Autoriser (ou « Demander »), puis rouvrez l'appli.":"Micro refusé : autorisez le micro pour ce site dans le navigateur (icône à gauche de l'adresse).";
+ else if(e&&e.name==='NotReadableError')m="Le micro est occupé par une autre appli (appel, dictaphone, Teams…). Fermez-la et réessayez.";
+ else if(e&&e.name==='NotFoundError')m="Aucun micro trouvé sur cet appareil.";
+ else m="Micro indisponible ("+(e&&e.name||'erreur')+").";
+ const z=document.querySelector('#micErr');if(z){z.hidden=false;z.textContent=m+" En attendant, utilisez « Dictaphone du téléphone » ci-dessous."}
+ toast(m,8000);
+}
+async function micro(){return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true,channelCount:1}})}
+function vuMetre(stream,el){try{const ac=new (window.AudioContext||window.webkitAudioContext)();const an=ac.createAnalyser();an.fftSize=512;ac.createMediaStreamSource(stream).connect(an);const d=new Uint8Array(an.fftSize);
+ const loop=()=>{an.getByteTimeDomainData(d);let m=0;for(const v of d)m=Math.max(m,Math.abs(v-128));const i=document.querySelector(el);if(i)i.style.width=Math.min(100,m/90*100)+'%';REC.raf=requestAnimationFrame(loop)};loop();REC.ac=ac}catch(e){}}
+async function wake(){try{REC.wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&REC.mr&&REC.mr.state==='recording')wake()});
+function stopTout(){cancelAnimationFrame(REC.raf);clearInterval(REC.tm);try{REC.ac&&REC.ac.close()}catch(e){}REC.stream&&REC.stream.getTracks().forEach(t=>t.stop());try{REC.wl&&REC.wl.release()}catch(e){}Object.keys(REC).forEach(k=>delete REC[k])}
+
+/* reconstitue un enregistrement interrompu (appli fermée, batterie…) */
+async function recuperer(){
+ if(REC.mr)return;
+ for(const r of (await all('reunions')).filter(r=>r.etat==='rec')){
+  const ch=(await by('chunks','r',r.id)).sort((a,b)=>a.seq-b.seq);
+  if(ch.length){r.audio=new Blob(ch.map(x=>x.blob),{type:r.mime});r.duree=r.duree||ch.length*10;r.recupere=true;r.etat='fini'}else r.etat='';
+  await put('reunions',r);for(const x of ch)await del('chunks',x.id);
+  if(ch.length)toast('Un enregistrement interrompu a été récupéré : '+r.titre,5000);
+ }
+}
+
+V.reunion=async p=>{
+ const r=await get('reunions',p.id);if(!r)return history.back();const c=await get('chantiers',r.chantierId);
+ head(r.titre,true);
+ const ok=!!(navigator.mediaDevices&&window.MediaRecorder);
+ app.innerHTML=`<div class="card"><div class="row"><div class="grow"><b>${esc(r.titre)}</b><div class="mut">${dFr(r.date)} ${hFr(r.date)} · ${esc(c.nom)}${r.lieu?' · '+esc(r.lieu):''}</div><div class="mut">Meneur : ${esc(r.meneur||'non renseigné')} · ${(r.participants||[]).length} participant(s)</div></div><button class="b" id="mod">Modifier</button></div></div>
+ ${ok&&window.isSecureContext?'':'<div class="warn">Ce navigateur ne permet pas d\'enregistrer. Ouvrez l\'appli installée (Chrome sur Android, Safari sur iPhone, Edge/Chrome sur PC).</div>'}
+ <div class="card"><h2>1. Voix du meneur <span class="mut">(15 s, recommandé)</span></h2>
+ <p class="mut">Avant la réunion, demandez au meneur de se présenter et de parler normalement 15 secondes. Le PC s'en sert pour le reconnaître dans l'enregistrement.</p>
+ <div id="refz">${r.ref?'<p class="ok">Voix du meneur enregistrée</p><audio controls id="refa" style="width:100%"></audio>':''}</div>
+ <button class="b w" id="bref" ${!r.audio?'':'disabled'}>${r.ref?'Refaire la voix du meneur':'Enregistrer la voix du meneur'}</button>
+ <button class="b w" id="bref2" style="margin-top:8px" ${!r.audio?'':'disabled'}>Voix du meneur avec le dictaphone</button></div>
+ <div class="card"><h2>2. Enregistrement de la réunion</h2><div id="recz"></div></div>
+ <div class="card"><h2>Notes prises sur place</h2><textarea id="no" placeholder="Décisions, points à retenir…">${esc(r.notes)}</textarea></div>
+ <div class="card"><h2>3. Compte rendu</h2>
+ <p class="mut">La transcription et la séparation meneur / participants se font sur le PC, sans internet. Envoyez la réunion au PC (mail ou OneDrive), enregistrez les 3 fichiers dans le dossier <b>C:\\I-ACT\\CompteRendu\\A_traiter</b>, puis lancez « Compte rendu ». Si vous enregistrez directement sur le PC, mettez-les au même endroit.</p>
+ <button class="b p w" id="pc" ${r.audio?'':'disabled'}>Envoyer la réunion au PC</button>
+ <button class="b w" id="sup" style="margin-top:10px">Supprimer la réunion</button></div>`;
+ if(r.ref)$('#refa').src=URL.createObjectURL(r.ref);
+ $('#mod').onclick=()=>nav('editReunion',{id:r.id});
+ $('#no').onchange=async()=>{const y=await get('reunions',r.id);y.notes=$('#no').value;await put('reunions',y)};
+ $('#sup').onclick=async()=>{if(REC.mr)return;if(confirm('Supprimer cette réunion et son enregistrement ?')){await del('reunions',r.id);history.back()}};
+ $('#pc').onclick=()=>versPC(r.id);
+ $('#bref').onclick=()=>voixMeneur(r.id);$('#bref2').onclick=()=>importAudio(r.id,'ref');
+ zoneRec(r);
+};
+
+function zoneRec(r){
+ const z=$('#recz');if(!z)return;
+ if(REC.mr&&REC.id===r.id){
+  z.innerHTML=`<div class="row" style="justify-content:center"><span class="dot"></span><b id="st">Enregistrement en cours</b></div><div class="big" id="tps">00:00</div><div class="meter"><i id="vu"></i></div>
+  <div class="warn">Laissez l'appli ouverte et l'écran allumé. Posez le téléphone au centre de la table, micro vers le haut.</div>
+  <input id="mn" placeholder="Note pour le point important (facultatif)" style="margin-top:10px">
+  <button class="b w" id="mk" style="margin-top:8px">Marquer un point important</button>
+  <div class="row" style="margin-top:10px"><button class="b grow" id="pz">Pause</button><button class="b r grow" id="fin">Terminer</button></div>
+  <div class="mut" id="mks" style="margin-top:8px"></div>`;
+  const maj=()=>{const t=REC.el+(REC.mr.state==='recording'?(Date.now()-REC.t0)/1000:0);const e=$('#tps');if(e)e.textContent=dur(t);return t};
+  REC.tm=setInterval(maj,500);vuMetre(REC.stream,'#vu');
+  $('#mk').onclick=async()=>{const y=await get('reunions',r.id);y.marqueurs=y.marqueurs||[];y.marqueurs.push({t:Math.round(maj()),note:$('#mn').value.trim()});await put('reunions',y);$('#mn').value='';$('#mks').textContent=y.marqueurs.length+' point(s) marqué(s)';toast('Point marqué à '+dur(maj()))};
+  $('#pz').onclick=()=>{if(REC.mr.state==='recording'){REC.el+=(Date.now()-REC.t0)/1000;REC.mr.pause();$('#pz').textContent='Reprendre';$('#st').textContent='En pause'}else{REC.t0=Date.now();REC.mr.resume();$('#pz').textContent='Pause';$('#st').textContent='Enregistrement en cours'}};
+  $('#fin').onclick=()=>{if(confirm('Terminer l\'enregistrement ?')){REC.fin=maj();REC.mr.stop()}};
+ }else if(r.audio){
+  z.innerHTML=`<p class="ok">Réunion enregistrée · ${dur(r.duree||0)}${r.recupere?' (récupérée après interruption)':''}</p><audio controls id="aud" style="width:100%"></audio>
+  ${(r.marqueurs||[]).length?`<p class="mut">Points marqués : ${r.marqueurs.map(m=>dur(m.t)+(m.note?' – '+esc(m.note):'')).join(' · ')}</p>`:''}`;
+  $('#aud').src=URL.createObjectURL(r.audio);
+ }else{
+  z.innerHTML=`<p class="mut">Enregistrement de qualité, sauvegardé toutes les 10 secondes : même si l'appli se ferme, la réunion est récupérée.</p><button class="b r w" id="go">Démarrer l'enregistrement</button><div class="warn" id="micErr" hidden style="margin-top:10px"></div><button class="b w" id="dicta" style="margin-top:10px">Dictaphone du téléphone / importer un fichier audio</button>`;
+  $('#dicta').onclick=()=>importAudio(r.id,'audio');
+  $('#go').onclick=()=>demarrer(r.id);
+ }
+}
+
+async function demarrer(id){
+ if(REC.mr)return toast('Un enregistrement est déjà en cours');
+ let stream;try{stream=await micro()}catch(e){return aideMicro(e)}
+ const mime=mimeOk();const r=await get('reunions',id);
+ const mr=new MediaRecorder(stream,mime?{mimeType:mime,audioBitsPerSecond:48000}:{});
+ Object.assign(REC,{mr,stream,id,el:0,t0:Date.now(),seq:0});
+ r.etat='rec';r.mime=mr.mimeType||mime||'audio/webm';r.debut=Date.now();await put('reunions',r);
+ mr.ondataavailable=async e=>{if(e.data&&e.data.size)await put('chunks',{id:id+'_'+pad(1e5+REC.seq),reunionId:id,seq:REC.seq++,blob:e.data});
+  const y=await get('reunions',id);if(y&&REC.mr){y.duree=Math.round(REC.el+(REC.mr.state==='recording'?(Date.now()-REC.t0)/1000:0));await put('reunions',y)}};
+ mr.onstop=async()=>{await new Promise(s=>setTimeout(s,400));
+  const ch=(await by('chunks','r',id)).sort((a,b)=>a.seq-b.seq);const y=await get('reunions',id);
+  y.audio=new Blob(ch.map(x=>x.blob),{type:y.mime});y.duree=Math.round(REC.fin||y.duree||0);y.etat='fini';await put('reunions',y);
+  for(const x of ch)await del('chunks',x.id);stopTout();toast('Réunion enregistrée');if(cur.v==='reunion')render()};
+ mr.start(10000);wake();zoneRec(r);
+}
+
+async function voixMeneur(id){
+ if(REC.mr)return;
+ let stream;try{stream=await micro()}catch(e){return aideMicro(e)}
+ const mime=mimeOk();const mr=new MediaRecorder(stream,mime?{mimeType:mime}:{});const parts=[];
+ Object.assign(REC,{mr,stream,id:'ref'});
+ const z=$('#refz');let n=15;
+ z.innerHTML=`<div class="row" style="justify-content:center"><span class="dot"></span><b>Le meneur parle…</b></div><div class="big" id="cd">15</div><div class="meter"><i id="vu2"></i></div><button class="b w" id="cs">Arrêter</button>`;
+ vuMetre(stream,'#vu2');$('#bref').disabled=true;
+ mr.ondataavailable=e=>e.data.size&&parts.push(e.data);
+ mr.onstop=async()=>{const y=await get('reunions',id);y.ref=new Blob(parts,{type:mr.mimeType||mime});y.refMime=y.ref.type;await put('reunions',y);stopTout();toast('Voix du meneur enregistrée');render()};
+ mr.start();
+ REC.tm=setInterval(()=>{n--;const c=$('#cd');if(c)c.textContent=n;if(n<=0&&mr.state!=='inactive')mr.stop()},1000);
+ $('#cs').onclick=()=>mr.state!=='inactive'&&mr.stop();
+}
+
+let audCible=null;
+function importAudio(id,champ){audCible={id,champ};$('#fAud').click()}
+$('#fAud').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!audCible)return;
+ const {id,champ}=audCible;const y=await get('reunions',id);
+ const d=await new Promise(ok=>{const a=new Audio();a.preload='metadata';a.onloadedmetadata=()=>ok(isFinite(a.duration)?a.duration:0);a.onerror=()=>ok(0);a.src=URL.createObjectURL(f)});
+ const typ=f.type||({m4a:'audio/mp4',mp3:'audio/mpeg',wav:'audio/wav',amr:'audio/amr',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac','3gp':'audio/3gpp'}[(f.name.split('.').pop()||'').toLowerCase()]||'audio/mp4');
+ const b=new Blob([f],{type:typ});
+ if(champ==='ref'){y.ref=b;y.refMime=typ}else{y.audio=b;y.mime=typ;y.duree=Math.round(d);y.etat='fini'}
+ await put('reunions',y);toast(champ==='ref'?'Voix du meneur ajoutée':'Enregistrement ajouté');render()};
+async function versPC(id){
+ const r=await get('reunions',id),c=await get('chantiers',r.chantierId),cf=await conf();
+ const base=`CR_${dIso(r.date)}_${pad(new Date(r.date).getHours())}${pad(new Date(r.date).getMinutes())}_${fname(r.titre)}`;
+ const fa=new File([r.audio],`${base}_audio.${extOf(r.mime||'')}`,{type:r.mime});
+ const files=[fa];let fr=null;
+ if(r.ref){fr=new File([r.ref],`${base}_meneur.${extOf(r.refMime||r.ref.type||'')}`,{type:r.ref.type});files.push(fr)}
+ const meta={format:'acteis-reunion',version:1,technicien:cf.tech,chantier:{nom:c.nom,client:c.client,adresse:c.adresse,ref:c.ref},
+  reunion:{titre:r.titre,date:new Date(r.date).toISOString(),date_locale:dFr(r.date)+' '+hFr(r.date),lieu:r.lieu,meneur:r.meneur,participants:r.participants,ordre_du_jour:r.ordre,notes:r.notes,duree_s:r.duree,marqueurs:r.marqueurs||[]},
+  fichiers:{audio:fa.name,meneur:fr?fr.name:null}};
+ files.unshift(new File([JSON.stringify(meta,null,1)],base+'.json',{type:'application/json'}));
+ const tot=files.reduce((s,f)=>s+f.size,0);
+ if(tot>20e6)toast('Enregistrement de '+Math.round(tot/1e6)+' Mo : préférez OneDrive au mail',5000);
+ await envoyer(files,'Réunion à transcrire : '+r.titre+' ('+dFr(r.date)+')',`Réunion « ${r.titre} » – chantier ${c.nom} – ${dFr(r.date)} – durée ${dur(r.duree||0)}.\nEnregistrer les pièces jointes dans C:\\I-ACT\\CompteRendu\\A_traiter puis lancer « Compte rendu ».`,cf.mailPC);
+}
+
+/* ---------- Réglages ---------- */
+V.reglages=async()=>{
+ head('Réglages',true);const cf=await conf();
+ let use='';try{const e=await navigator.storage.estimate();use=`Espace utilisé : ${Math.round(e.usage/1e6)} Mo sur ${Math.round(e.quota/1e6)} Mo disponibles.`}catch(e){}
+ let pers=false;try{pers=await navigator.storage.persisted()}catch(e){}
+ app.innerHTML=`<form class="card" id="f">
+ <label for="te">Nom du technicien (apparaît sur les rapports)</label><input id="te" value="${esc(cf.tech)}">
+ <label for="m1">Adresse mail par défaut pour les rapports photos</label><input id="m1" type="email" value="${esc(cf.mailRapport)}">
+ <label for="m2">Adresse mail du PC (transferts et réunions)</label><input id="m2" type="email" value="${esc(cf.mailPC)}" placeholder="ex. olivier@acteis-enr.fr">
+ <button class="b p w" style="margin-top:16px">Enregistrer</button></form>
+ <div class="card"><h2>Stockage</h2><p class="mut">${use} ${pers?'Données protégées contre l\'effacement automatique.':'Installez l\'appli sur l\'écran d\'accueil pour protéger les données.'}</p><p class="mut">Pensez à transférer les chantiers terminés vers le PC, puis à les supprimer du téléphone.</p></div>
+ <div class="card"><h2>Installer l'appli</h2><p class="mut"><b>Android</b> : Chrome → menu ⋮ → « Installer l'application ».<br><b>iPhone</b> : Safari → Partager → « Sur l'écran d'accueil ».<br><b>PC</b> : Edge ou Chrome → icône d'installation dans la barre d'adresse.</p><p class="mut">Version 1.0 · ACTEIS ENR</p></div>`;
+ $('#f').onsubmit=async e=>{e.preventDefault();await put('reglages',{k:'conf',v:{tech:$('#te').value.trim(),mailRapport:$('#m1').value.trim(),mailPC:$('#m2').value.trim()}});toast('Réglages enregistrés');history.back()};
+};
+
+/* ---------- Démarrage ---------- */
+addEventListener('beforeunload',e=>{if(REC.mr&&REC.mr.state!=='inactive'){e.preventDefault();e.returnValue=''}});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+const CODE_H='f125933d3f6fe9aa6ff602e37c7ba6c560072576973643c6755fff9508d19921';
+async function hacher(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t.trim().toUpperCase()));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function verrou(){
+ let ok=false;try{ok=localStorage.getItem('acteis-acces')===CODE_H}catch(e){}
+ if(ok)return;
+ head('ACTEIS Chantier',false);$('#set').hidden=true;
+ app.innerHTML=`<form class="card" id="lk" style="max-width:420px;margin:40px auto"><h2>Accès réservé ACTEIS ENR</h2><label for="cd">Code d'accès</label><input id="cd" type="password" autocomplete="off" autofocus><p class="mut" id="lkm"></p><button class="b p w">Entrer</button></form>`;
+ await new Promise(fin=>{$('#lk').onsubmit=async e=>{e.preventDefault();
+  if(await hacher($('#cd').value)===CODE_H){try{localStorage.setItem('acteis-acces',CODE_H)}catch(e){}fin()}
+  else $('#lkm').textContent='Code incorrect.'}});
+ $('#set').hidden=false;
+}
+history.replaceState(cur,'');verrou().then(render);
+}
+</script>
+</body>
+</html>
