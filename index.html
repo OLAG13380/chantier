@@ -41,6 +41,7 @@ textarea{min-height:90px;resize:vertical}
 .ph img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
 .ph div{padding:6px 8px;font-size:13px;line-height:1.3;height:3.9em;overflow:hidden}
 .tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--pri2);color:var(--ink)}
+.st{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;margin-left:4px}.ok1{background:#d9f2e3;color:#14612f}.ko1{background:#fde2e4;color:#8c1020}
 .tag.Anomalie{background:#fde2e4;color:#8c1020}
 .list>div{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
 .list>div:first-child{border-top:0}
@@ -56,6 +57,12 @@ textarea{min-height:90px;resize:vertical}
 img.full{width:100%;border-radius:10px;display:block}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14161a;color:#fff;padding:10px 16px;border-radius:10px;z-index:9;font-size:15px;max-width:90vw}
 .chk{display:flex;gap:10px;align-items:center;margin:8px 0}.chk input{width:22px;height:22px}
+#vw{position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column;touch-action:none;user-select:none}
+#vw .zone{flex:1;overflow:hidden;position:relative}
+#vw img{position:absolute;left:50%;top:50%;max-width:100%;max-height:100%;transform-origin:0 0;will-change:transform}
+#vw .bar{display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;color:#fff}
+#vw .bar button,#vw .bas button{min-height:44px;min-width:44px;border-radius:10px;border:0;background:#ffffff22;color:#fff;font:600 16px system-ui;padding:0 12px;cursor:pointer}
+#vw .bas{color:#fff;padding:10px 12px calc(12px + env(safe-area-inset-bottom));font-size:15px;background:#000c}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -67,6 +74,7 @@ img.full{width:100%;border-radius:10px;display:block}
 <input type="file" id="fImp" accept=".json,application/json" hidden>
 <input type="file" id="fAud" accept="audio/*" capture hidden>
 <script src="msal-browser.min.js"></script>
+<script src="speech-sdk.min.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s), app=$('#app');
@@ -80,6 +88,10 @@ const dur=s=>{s=Math.round(s);const h=Math.floor(s/3600);return (h?h+':':'')+pad
 const fname=s=>String(s||'sans-nom').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_').slice(0,50);
 function toast(m,ms=2600){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),ms)}
 const CATS=['Avant','Pendant','Après','Anomalie','Matériel','Divers'];
+const ST={oui:'Fait',non:'Pas fait'};
+const stBadge=x=>x.statut==='oui'?'<span class="st ok1">✓ Fait</span>':x.statut==='non'?'<span class="st ko1">✗ Pas fait</span>':'';
+const jourFr=t=>new Date(t).toLocaleDateString('fr-FR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'});
+const charge=(src,glob)=>window[glob]?Promise.resolve():new Promise((ok,ko)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>ko(new Error('module '+src+' indisponible (ouvrez l\'appli une fois avec du réseau)'));document.head.append(e)});
 
 /* ---------- Base de données locale (IndexedDB) ---------- */
 const db=new Promise((ok,ko)=>{const r=indexedDB.open('acteis-chantier',2);
@@ -107,7 +119,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 /* ---------- Navigation ---------- */
 let cur={v:'home',p:{}};
 function nav(v,p={},replace){cur={v,p};history[replace?'replaceState':'pushState']({v,p},'');render()}
-addEventListener('popstate',e=>{if(REC.mr&&REC.mr.state!=='inactive'){history.pushState(cur,'');toast('Arrêtez d\'abord l\'enregistrement');return}cur=e.state||{v:'home',p:{}};render()});
+addEventListener('popstate',e=>{if(document.getElementById('vw'))return;if(REC.mr&&REC.mr.state!=='inactive'){history.pushState(cur,'');toast('Arrêtez d\'abord l\'enregistrement');return}cur=e.state||{v:'home',p:{}};render()});
 $('#back').onclick=()=>history.back();
 $('#set').onclick=()=>nav('reglages');
 function head(t,back){$('#ttl').textContent=t;$('#back').hidden=!back}
@@ -170,11 +182,11 @@ V.chantier=async p=>{
  let h=`<div class="mut" style="margin-bottom:10px">${esc([c.client,c.adresse,c.ref&&('Affaire '+c.ref)].filter(Boolean).join(' · '))} <a href="#" id="ed">modifier</a></div>`+T;
  if(tab==='photos'){
   const ps=(await by('photos','c',c.id)).sort((a,b)=>a.date-b.date);
-  h+=`<div class="grid">${ps.map(x=>`<div class="ph" data-id="${esc(x.id)}"><img alt="" data-k="${esc(x.id)}"><div><span class="tag ${esc(x.cat)}">${esc(x.cat)}</span> ${esc(hFr(x.date))}<br>${esc(x.comment||'— sans commentaire —')}</div></div>`).join('')||'<p class="mut">Aucune photo. Utilisez « Photo » en bas.</p>'}</div>
+  h+=`<div class="grid">${ps.map(x=>`<div class="ph" data-id="${esc(x.id)}"><img alt="" data-k="${esc(x.id)}"><div><span class="tag ${esc(x.cat)}">${esc(x.cat)}</span>${stBadge(x)} ${esc(hFr(x.date))}<br>${esc(x.comment||'— sans commentaire —')}</div></div>`).join('')||'<p class="mut">Aucune photo. Utilisez « Photo » en bas.</p>'}</div>
   <div style="height:80px"></div><div class="fab"><button class="b" id="gal">Galerie</button><button class="b p" id="cam">Photo</button></div>`;
   app.innerHTML=h;
   for(const x of ps){const i=app.querySelector(`img[data-k="${CSS.escape(x.id)}"]`);i.src=URL.createObjectURL(x.thumb||x.blob)}
-  app.querySelectorAll('.ph').forEach(d=>d.onclick=()=>nav('photo',{id:d.dataset.id}));
+  app.querySelectorAll('.ph').forEach((d,i)=>d.onclick=()=>visionneuse(ps,i));
   photoChantier=c.id;$('#cam').onclick=()=>$('#fCam').click();$('#gal').onclick=()=>$('#fGal').click();
  }else if(tab==='reunions'){
   const rs=(await by('reunions','c',c.id)).sort((a,b)=>b.date-a.date);
@@ -185,7 +197,14 @@ V.chantier=async p=>{
   $('#nr').onclick=()=>nav('editReunion',{chantierId:c.id});
  }else{
   const ps=await by('photos','c',c.id);const auj=ps.filter(x=>dIso(x.date)===dIso(Date.now())).length;
-  h+=`<div class="card"><h2>Rapport photos par mail</h2>
+  const jours={};for(const x of ps){const d=dIso(x.date);(jours[d]=jours[d]||{t:x.date,n:0,o:0,k:0}).n++;if(x.statut==='oui')jours[d].o++;if(x.statut==='non')jours[d].k++}
+  const js=Object.entries(jours).sort((a,b)=>b[0].localeCompare(a[0]));
+  h+=`<div class="card"><h2>Rapport client Word ou Excel</h2>
+  <p class="mut">Choisissez les jours à mettre dans le rapport. Chaque photo y figure avec sa date, sa catégorie, son commentaire et « Fait » ou « Pas fait ».</p>
+  ${js.length?`<div class="row" style="margin-bottom:4px"><button type="button" class="b" id="jt" style="min-height:40px">Tout cocher</button><button type="button" class="b" id="jr" style="min-height:40px">Tout décocher</button></div>
+  ${js.map(([d,j],i)=>`<div class="chk"><input type="checkbox" class="jx" value="${d}" id="j${i}" ${i===0?'checked':''}><label for="j${i}" style="margin:0;color:inherit"><b>${esc(jourFr(j.t))}</b> <span class="mut">— ${j.n} photo(s) · ${j.o} fait · ${j.k} pas fait</span></label></div>`).join('')}
+  <div class="row" style="margin-top:10px"><button class="b p grow" id="xw">Rapport Word</button><button class="b p grow" id="xx">Rapport Excel</button></div>`:'<p class="mut">Aucune photo pour l\'instant.</p>'}</div>
+  <div class="card"><h2>Rapport photos par mail</h2>
   <p class="mut">Un rapport (fichier qui s'ouvre sur tout PC ou téléphone) avec chaque photo, sa catégorie, l'heure et le commentaire.</p>
   <div class="chk"><input type="checkbox" id="aj"><label for="aj" style="margin:0;color:inherit">Seulement les photos d'aujourd'hui (${auj})</label></div>
   <div class="chk"><input type="checkbox" id="jp"><label for="jp" style="margin:0;color:inherit">Joindre aussi les photos en JPG</label></div>
@@ -195,6 +214,9 @@ V.chantier=async p=>{
   <button class="b w" id="exp">Transférer le chantier complet</button></div>`;
   app.innerHTML=h;
   $('#rap').onclick=()=>rapport(c,$('#aj').checked,$('#jp').checked);
+  if(js.length){const jx=()=>[...app.querySelectorAll('.jx:checked')].map(e=>e.value);
+   $('#jt').onclick=()=>app.querySelectorAll('.jx').forEach(e=>e.checked=true);$('#jr').onclick=()=>app.querySelectorAll('.jx').forEach(e=>e.checked=false);
+   $('#xw').onclick=()=>rapportClient(c,jx(),'word');$('#xx').onclick=()=>rapportClient(c,jx(),'excel')}
   $('#exp').onclick=()=>exporter(c);
  }
  $('#ed').onclick=e=>{e.preventDefault();nav('editChantier',{id:c.id})};
@@ -227,17 +249,58 @@ V.photo=async p=>{
  head('Photo · '+dFr(x.date)+' '+hFr(x.date),true);
  app.innerHTML=`<div class="card"><img class="full" id="im" alt="Photo du chantier">
  <label>Catégorie</label><div class="row" id="cats">${CATS.map(k=>`<button type="button" class="b ${k===x.cat?'p':''}" data-c="${k}" style="min-height:40px;padding:0 12px">${k}</button>`).join('')}</div>
+ <label>Travail</label><div class="row" id="sts"><button type="button" class="b grow" data-s="oui">✓ Fait</button><button type="button" class="b grow" data-s="non">✗ Pas fait</button><button type="button" class="b" data-s="">Non précisé</button></div>
  <label for="com">Commentaire (le micro du clavier permet de dicter)</label><textarea id="com" placeholder="Ex. Batterie bloc 12 gonflée, à remplacer">${esc(x.comment)}</textarea>
  <div class="mut" style="margin-top:6px">${x.gps?'Position : '+x.gps.join(', '):'Position non disponible'}</div>
  <div class="row" style="margin-top:14px"><button class="b p grow" id="ok">Enregistrer</button>${p.neuve?'<button class="b" id="enc">Enregistrer + nouvelle photo</button>':''}<button class="b" id="sup">Supprimer</button></div></div>`;
- $('#im').src=URL.createObjectURL(x.blob);
+ $('#im').src=URL.createObjectURL(x.blob);$('#im').style.cursor='zoom-in';$('#im').onclick=()=>visionneuse([x],0,true);
  let cat=x.cat;
  app.querySelectorAll('#cats button').forEach(b=>b.onclick=()=>{cat=b.dataset.c;app.querySelectorAll('#cats button').forEach(o=>o.classList.toggle('p',o===b))});
- const save=async()=>{const y=await get('photos',x.id);y.cat=cat;y.comment=$('#com').value.trim();await put('photos',y)};
+ let statut=x.statut||'';const majSt=()=>app.querySelectorAll('#sts button').forEach(o=>{o.style.background=o.dataset.s===statut?(statut==='oui'?'#1b8a4a':statut==='non'?'#c8102e':'var(--pri)'):'';o.style.color=o.dataset.s===statut?'#fff':''});majSt();
+ app.querySelectorAll('#sts button').forEach(b=>b.onclick=()=>{statut=b.dataset.s;majSt()});
+ const save=async()=>{const y=await get('photos',x.id);y.cat=cat;y.statut=statut;y.comment=$('#com').value.trim();await put('photos',y)};
  $('#ok').onclick=async()=>{await save();history.back()};
  if(p.neuve)$('#enc').onclick=async()=>{await save();photoChantier=x.chantierId;history.back();setTimeout(()=>$('#fCam').click(),300)};
  $('#sup').onclick=async()=>{if(confirm('Supprimer cette photo ?')){await suppr('photos',x.id,x.chantierId);history.back()}};
 };
+
+/* Visionneuse : agrandir, pincer pour zoomer, glisser pour changer de photo */
+function visionneuse(ps,i,seule){
+ const v=document.createElement('div');v.id='vw';document.body.append(v);history.pushState({...cur,vw:1},'');
+ let k=i,url,sc=1,tx=0,ty=0,pts=new Map(),d0=0,s0=1,m0=null,t0=null,dernierTap=0,sw=null;
+ v.innerHTML=`<div class="bar"><b id="vwn" style="flex:1"></b><button id="vwm" aria-label="Zoom moins">−</button><button id="vwp" aria-label="Zoom plus">+</button><button id="vwx" aria-label="Fermer">✕</button></div>
+ <div class="zone" id="vwz"><img id="vwi" alt="Photo agrandie"></div>
+ <div class="bas"><div id="vwc"></div><div class="row" style="margin-top:8px"><button id="vwf">✓ Fait</button><button id="vwk">✗ Pas fait</button></div><div class="row" style="margin-top:8px">${seule?'':'<button id="vwa">◀</button>'}<span style="flex:1"></span>${seule?'':'<button id="vwe">Commenter / modifier</button><button id="vws">▶</button>'}</div></div>`;
+ const img=v.querySelector('#vwi'),zone=v.querySelector('#vwz');
+ const appl=()=>{const w=img.offsetWidth,h=img.offsetHeight;img.style.transform=`translate(${-w/2+tx}px,${-h/2+ty}px) scale(${sc})`;img.style.transformOrigin=`${w/2}px ${h/2}px`};
+ const borne=()=>{sc=Math.min(6,Math.max(1,sc));if(sc===1){tx=0;ty=0}else{const w=img.offsetWidth*sc,h=img.offsetHeight*sc,lx=Math.max(0,(w-zone.clientWidth)/2),ly=Math.max(0,(h-zone.clientHeight)/2);tx=Math.max(-lx,Math.min(lx,tx));ty=Math.max(-ly,Math.min(ly,ty))}};
+ function montre(){const x=ps[k];if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(x.blob);sc=1;tx=0;ty=0;img.onload=appl;img.src=url;
+  v.querySelector('#vwn').textContent=(ps.length>1?`${k+1} / ${ps.length} · `:'')+x.cat+' · '+dFr(x.date)+' '+hFr(x.date);
+  v.querySelector('#vwc').textContent=(x.statut?ST[x.statut]+' — ':'')+(x.comment||'sans commentaire');
+  v.querySelector('#vwf').style.background=x.statut==='oui'?'#1b8a4a':'';v.querySelector('#vwk').style.background=x.statut==='non'?'#c8102e':''}
+ const marque=async s=>{const x=ps[k],y=await get('photos',x.id);if(!y)return;y.statut=y.statut===s?'':s;await put('photos',y);x.statut=y.statut;montre();rafraichir=1};let rafraichir=0;
+ v.querySelector('#vwf').onclick=()=>marque('oui');v.querySelector('#vwk').onclick=()=>marque('non');
+ const aller=d=>{if(ps.length<2)return;k=(k+d+ps.length)%ps.length;montre()};
+ const fermer=()=>{if(url)URL.revokeObjectURL(url);v.remove();removeEventListener('popstate',pop);removeEventListener('keydown',kb);if(rafraichir&&cur.v==='chantier')render()};
+ const pop=()=>fermer();addEventListener('popstate',pop);
+ const kb=e=>{if(e.key==='Escape')history.back();if(e.key==='ArrowRight')aller(1);if(e.key==='ArrowLeft')aller(-1)};addEventListener('keydown',kb);
+ v.querySelector('#vwx').onclick=()=>history.back();
+ v.querySelector('#vwp').onclick=()=>{sc*=1.6;borne();appl()};v.querySelector('#vwm').onclick=()=>{sc/=1.6;borne();appl()};
+ if(!seule){v.querySelector('#vwa').onclick=()=>aller(-1);v.querySelector('#vws').onclick=()=>aller(1);
+  v.querySelector('#vwe').onclick=()=>{const id=ps[k].id;fermer();history.replaceState(cur,'');nav('photo',{id})}}
+ zone.addEventListener('wheel',e=>{e.preventDefault();sc*=e.deltaY<0?1.15:1/1.15;borne();appl()},{passive:false});
+ zone.addEventListener('pointerdown',e=>{zone.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===2){const [a,b]=[...pts.values()];d0=Math.hypot(a.x-b.x,a.y-b.y);s0=sc}else{m0={x:e.clientX,y:e.clientY,tx,ty};sw={x:e.clientX,t:Date.now()}}});
+ zone.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===2){const [a,b]=[...pts.values()];sc=s0*Math.hypot(a.x-b.x,a.y-b.y)/(d0||1);borne();appl()}
+  else if(m0&&sc>1){tx=m0.tx+e.clientX-m0.x;ty=m0.ty+e.clientY-m0.y;borne();appl()}});
+ const fin=e=>{pts.delete(e.pointerId);
+  if(pts.size===0&&sw&&sc===1){const dx=e.clientX-sw.x;if(Math.abs(dx)>60&&Date.now()-sw.t<600)aller(dx<0?1:-1)}
+  if(pts.size===0){const now=Date.now();if(now-dernierTap<300&&sw&&Math.abs(e.clientX-sw.x)<10){sc=sc>1?1:2.5;borne();appl();dernierTap=0}else dernierTap=now;sw=null;m0=null}};
+ zone.addEventListener('pointerup',fin);zone.addEventListener('pointercancel',fin);
+ addEventListener('resize',()=>{borne();appl()});
+ montre();
+}
 
 /* Rapport photos HTML autonome */
 async function rapport(c,aujourdhui,jpg){
@@ -247,14 +310,79 @@ async function rapport(c,aujourdhui,jpg){
  if(!ps.length)return toast('Aucune photo à envoyer');
  toast('Préparation du rapport…',1500);
  let fig='';let i=0;
- for(const x of ps){i++;fig+=`<figure><img src="${await b64(x.blob)}" alt="Photo ${i}"><figcaption><b>Photo ${i}</b> · <span class="t">${esc(x.cat)}</span> · ${dFr(x.date)} ${hFr(x.date)}${x.gps?` · <a href="https://maps.google.com/?q=${x.gps.join(',')}">position GPS</a>`:''}<p>${esc(x.comment||'—')}</p></figcaption></figure>`}
+ for(const x of ps){i++;fig+=`<figure><img src="${await b64(x.blob)}" alt="Photo ${i}"><figcaption><b>Photo ${i}</b> · <span class="t">${esc(x.cat)}</span>${x.statut?` · <b style="color:${x.statut==='oui'?'#14612f':'#c8102e'}">${ST[x.statut]}</b>`:''} · ${dFr(x.date)} ${hFr(x.date)}${x.gps?` · <a href="https://maps.google.com/?q=${x.gps.join(',')}">position GPS</a>`:''}<p>${esc(x.comment||'—')}</p></figcaption></figure>`}
  const titre=`Rapport photos – ${c.nom} – ${dFr(Date.now())}`;
  let logo='';try{logo=await b64(await (await fetch('logo.png')).blob())}catch(e){}
  const html=`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titre)}</title><style>body{font:15px/1.5 Segoe UI,Arial,sans-serif;color:#14161a;max-width:900px;margin:0 auto;padding:20px}header{border-bottom:4px solid #0b5d63;padding-bottom:10px;margin-bottom:16px}h1{color:#0b5d63;font-size:24px;margin:0 0 6px}table{border-collapse:collapse}td{padding:3px 14px 3px 0;vertical-align:top}figure{margin:0 0 22px;page-break-inside:avoid;border:1px solid #dde3e3;border-radius:8px;overflow:hidden}figure img{width:100%;display:block}figcaption{padding:10px 12px}figcaption p{margin:6px 0 0}.t{background:#e3f1f1;padding:1px 8px;border-radius:10px;font-weight:600}footer{color:#5b6670;font-size:12px;margin-top:20px}</style></head><body><header>${logo?`<img src="${logo}" alt="ACTEIS" style="height:60px;float:right">`:''}<div style="font-weight:700;color:#0b5d63">ACTEIS ENR</div><h1>Rapport photos de chantier</h1><table><tr><td>Chantier</td><td><b>${esc(c.nom)}</b></td></tr>${c.client?`<tr><td>Client / site</td><td>${esc(c.client)}</td></tr>`:''}${c.adresse?`<tr><td>Adresse</td><td>${esc(c.adresse)}</td></tr>`:''}${c.ref?`<tr><td>Affaire</td><td>${esc(c.ref)}</td></tr>`:''}<tr><td>Date du rapport</td><td>${dFr(Date.now())}</td></tr>${cf.tech?`<tr><td>Technicien</td><td>${esc(cf.tech)}</td></tr>`:''}<tr><td>Photos</td><td>${ps.length}</td></tr></table></header>${fig}<footer>ACTEIS ENR – Plan-de-Cuques · rapport généré par ACTEIS Chantier</footer></body></html>`;
  const files=[new File([html],`Rapport_${fname(c.nom)}_${dIso(Date.now())}.html`,{type:'text/html'})];
  if(jpg)ps.forEach((x,k)=>files.push(new File([x.blob],`${fname(c.nom)}_${pad(k+1)}_${fname(x.cat)}.jpg`,{type:'image/jpeg'})));
- const texte=`Bonjour,\n\nVeuillez trouver ci-joint le rapport photos du chantier « ${c.nom} »${c.client?' ('+c.client+')':''} du ${dFr(Date.now())} : ${ps.length} photo(s).\n\n${ps.map((x,k)=>`Photo ${k+1} – ${x.cat} – ${hFr(x.date)} : ${x.comment||'—'}`).join('\n')}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`;
+ const texte=`Bonjour,\n\nVeuillez trouver ci-joint le rapport photos du chantier « ${c.nom} »${c.client?' ('+c.client+')':''} du ${dFr(Date.now())} : ${ps.length} photo(s).\n\n${ps.map((x,k)=>`Photo ${k+1} – ${x.cat}${x.statut?' – '+ST[x.statut]:''} – ${hFr(x.date)} : ${x.comment||'—'}`).join('\n')}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`;
  await envoyer(files,titre,texte,cf.mailRapport);
+}
+
+/* Rapport client Word / Excel */
+async function imgInfo(blob,max){const b=await reduire(blob,max);const bm=await createImageBitmap(b);const r={buf:await b.arrayBuffer(),w:bm.width,h:bm.height};bm.close&&bm.close();return r}
+async function rapportClient(c,jours,format){
+ if(!jours.length)return toast('Cochez au moins un jour');
+ const cf=await conf();
+ const ps=(await by('photos','c',c.id)).filter(x=>jours.includes(dIso(x.date))).sort((a,b)=>a.date-b.date);
+ if(!ps.length)return toast('Aucune photo ces jours-là');
+ const nOui=ps.filter(x=>x.statut==='oui').length,nNon=ps.filter(x=>x.statut==='non').length,nNp=ps.length-nOui-nNon;
+ const per=jours.slice().sort().map(d=>{const [y,m,j]=d.split('-');return j+'/'+m+'/'+y});
+ const periode=per.length===1?per[0]:per[0]+' au '+per[per.length-1]+(per.length>2?' ('+per.length+' jours)':'');
+ let logo=null;try{const lb=await (await fetch('logo.png')).blob();const bm=await createImageBitmap(lb);logo={buf:await lb.arrayBuffer(),w:bm.width,h:bm.height}}catch(e){}
+ const base=`Rapport_${fname(c.nom)}_${jours.slice().sort()[0]}${jours.length>1?'_'+jours.length+'j':''}`;
+ toast('Préparation du rapport '+(format==='word'?'Word':'Excel')+'…',4000);
+ try{let file;
+ if(format==='word'){await charge('docx.min.js','docx');const D=docx;
+  const cel=(ch,w,fill)=>new D.TableCell({children:ch,width:{size:w,type:D.WidthType.PERCENTAGE},shading:fill?{type:D.ShadingType.CLEAR,fill,color:'auto'}:undefined,margins:{top:80,bottom:80,left:100,right:100}});
+  const P=(t,o={})=>new D.Paragraph({children:[new D.TextRun({text:t,...o})],spacing:{after:60}});
+  const enfants=[];
+  if(logo)enfants.push(new D.Paragraph({alignment:D.AlignmentType.RIGHT,children:[new D.ImageRun({type:'png',data:logo.buf,transformation:{width:150,height:Math.round(150*logo.h/logo.w)}})]}));
+  enfants.push(new D.Paragraph({heading:D.HeadingLevel.TITLE,children:[new D.TextRun({text:'Rapport de chantier',color:'0B5D63',bold:true})]}));
+  const infos=[['Chantier',c.nom],['Client / site',c.client],['Adresse',c.adresse],['N° d\'affaire',c.ref],['Période',periode],['Technicien',cf.tech],['Édité le',dFr(Date.now())]].filter(r=>r[1]);
+  enfants.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:infos.map(([k,v])=>new D.TableRow({children:[cel([P(k,{bold:true})],30,'E3F1F1'),cel([P(String(v))],70)]}))}));
+  enfants.push(new D.Paragraph({spacing:{before:200,after:120},children:[new D.TextRun({text:`${ps.length} photo(s) — `,bold:true}),new D.TextRun({text:`${nOui} fait`,bold:true,color:'14612F'}),new D.TextRun({text:' · '}),new D.TextRun({text:`${nNon} pas fait`,bold:true,color:'C8102E'}),new D.TextRun({text:nNp?` · ${nNp} non précisé`:''})]}));
+  let jourCourant='',n=0;
+  for(const x of ps){const d=dIso(x.date);
+   if(d!==jourCourant){jourCourant=d;const jj=ps.filter(y=>dIso(y.date)===d);enfants.push(new D.Paragraph({heading:D.HeadingLevel.HEADING_1,spacing:{before:300},children:[new D.TextRun({text:jourFr(x.date).replace(/^./,m=>m.toUpperCase())+`  (${jj.filter(y=>y.statut==='oui').length} fait / ${jj.filter(y=>y.statut==='non').length} pas fait)`,color:'0B5D63'})]}))}
+   n++;const im=await imgInfo(x.blob,1000);const W=260,H=Math.round(W*im.h/im.w);
+   const stc=x.statut==='oui'?['FAIT','14612F','D9F2E3']:x.statut==='non'?['PAS FAIT','C8102E','FDE2E4']:['Non précisé','5B6670','F1F3F3'];
+   enfants.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:[new D.TableRow({cantSplit:true,children:[
+    cel([new D.Paragraph({children:[new D.ImageRun({type:'jpg',data:im.buf,transformation:{width:W,height:H}})]})],52),
+    cel([P(`Photo ${n}`,{bold:true,size:26}),P(`${hFr(x.date)} · ${x.cat}`,{color:'5B6670'}),
+     new D.Paragraph({spacing:{before:80,after:120},shading:{type:D.ShadingType.CLEAR,fill:stc[2],color:'auto'},children:[new D.TextRun({text:' '+(x.statut==='oui'?'✓ ':x.statut==='non'?'✗ ':'')+stc[0]+' ',bold:true,color:stc[1],size:26})]}),
+     P(x.comment||'—'),...(x.gps?[P('GPS : '+x.gps.join(', '),{color:'5B6670',size:18})]:[])],48)]})]}));
+   enfants.push(new D.Paragraph({text:''}))}
+  const doc=new D.Document({creator:'ACTEIS ENR',title:'Rapport '+c.nom,styles:{default:{document:{run:{font:'Calibri',size:22}}}},
+   sections:[{properties:{page:{margin:{top:900,bottom:900,left:900,right:900}}},
+    footers:{default:new D.Footer({children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[new D.TextRun({text:'ACTEIS ENR – Plan-de-Cuques · '+c.nom+' · page ',size:16,color:'5B6670'}),new D.TextRun({children:[D.PageNumber.CURRENT],size:16,color:'5B6670'})]})]})},
+    children:enfants}]});
+  file=new File([await D.Packer.toBlob(doc)],base+'.docx',{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+ }else{await charge('exceljs.min.js','ExcelJS');
+  const wb=new ExcelJS.Workbook();wb.creator='ACTEIS ENR';const ws=wb.addWorksheet('Rapport',{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  ws.columns=[{width:6},{width:13},{width:8},{width:12},{width:12},{width:50},{width:32}];
+  if(logo){const li=wb.addImage({buffer:logo.buf,extension:'png'});ws.addImage(li,{tl:{col:5.6,row:0.2},ext:{width:170,height:Math.round(170*logo.h/logo.w)}})}
+  ws.getCell('A1').value='Rapport de chantier';ws.getCell('A1').font={size:18,bold:true,color:{argb:'FF0B5D63'}};
+  const infos=[['Chantier',c.nom],['Client / site',c.client],['Adresse',c.adresse],['N° d\'affaire',c.ref],['Période',periode],['Technicien',cf.tech],['Édité le',dFr(Date.now())],['Bilan',`${ps.length} photo(s) — ${nOui} fait · ${nNon} pas fait${nNp?' · '+nNp+' non précisé':''}`]].filter(r=>r[1]);
+  infos.forEach(([k,v],i)=>{const r=ws.getRow(3+i);r.getCell(1).value=k;r.getCell(1).font={bold:true};ws.mergeCells(3+i,1,3+i,2);r.getCell(3).value=v;ws.mergeCells(3+i,3,3+i,6)});
+  const h0=4+infos.length;const hr=ws.getRow(h0);hr.values=['N°','Date','Heure','Catégorie','Statut','Commentaire','Photo'];
+  hr.eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}};cl.alignment={vertical:'middle',horizontal:'center'}});
+  let n=0;
+  for(const x of ps){n++;const r=ws.getRow(h0+n);r.values=[n,dFr(x.date),hFr(x.date),x.cat,x.statut?ST[x.statut]:'Non précisé',x.comment||''];r.height=135;
+   r.eachCell(cl=>{cl.alignment={vertical:'middle',wrapText:true};cl.border={bottom:{style:'thin',color:{argb:'FFDDE3E3'}}}});
+   const sc=r.getCell(5);sc.font={bold:true,color:{argb:x.statut==='oui'?'FF14612F':x.statut==='non'?'FFC8102E':'FF5B6670'}};sc.fill={type:'pattern',pattern:'solid',fgColor:{argb:x.statut==='oui'?'FFD9F2E3':x.statut==='non'?'FFFDE2E4':'FFF1F3F3'}};sc.alignment={vertical:'middle',horizontal:'center'};
+   const im=await imgInfo(x.blob,500);const H=170,W=Math.round(H*im.w/im.h);const ii=wb.addImage({buffer:im.buf,extension:'jpeg'});
+   ws.addImage(ii,{tl:{col:6.05,row:h0+n-1+0.03},ext:{width:Math.min(W,225),height:Math.min(W,225)===W?H:Math.round(225*im.h/im.w)}})}
+  ws.autoFilter={from:{row:h0,column:1},to:{row:h0+n,column:6}};ws.views=[{state:'frozen',ySplit:h0}];
+  const sy=wb.addWorksheet('Synthèse par jour');sy.columns=[{header:'Jour',width:30},{header:'Photos',width:10},{header:'Fait',width:10},{header:'Pas fait',width:10},{header:'Non précisé',width:12}];
+  sy.getRow(1).eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}}});
+  for(const d of jours.slice().sort()){const jj=ps.filter(y=>dIso(y.date)===d);if(!jj.length)continue;const o=jj.filter(y=>y.statut==='oui').length,k=jj.filter(y=>y.statut==='non').length;sy.addRow([jourFr(jj[0].date),jj.length,o,k,jj.length-o-k])}
+  sy.addRow(['Total',ps.length,nOui,nNon,nNp]).font={bold:true};
+  file=new File([await wb.xlsx.writeBuffer()],base+'.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+ }
+ await envoyer([file],`Rapport de chantier – ${c.nom} – ${periode}`,`Bonjour,\n\nVeuillez trouver ci-joint le rapport du chantier « ${c.nom} »${c.client?' ('+c.client+')':''} pour la période du ${periode} : ${ps.length} photo(s), ${nOui} fait, ${nNon} pas fait.\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,cf.mailRapport);
+ }catch(e){console.error(e);toast('Rapport impossible : '+e.message,6000)}
 }
 
 /* Transfert complet d'un chantier */
@@ -341,6 +469,7 @@ V.reunion=async p=>{
  <button class="b w" id="bref" ${!r.audio?'':'disabled'}>${r.ref?'Refaire la voix du meneur':'Enregistrer la voix du meneur'}</button>
  <button class="b w" id="bref2" style="margin-top:8px" ${!r.audio?'':'disabled'}>Voix du meneur avec le dictaphone</button></div>
  <div class="card"><h2>2. Enregistrement de la réunion</h2><div id="recz"></div></div>
+ <div class="card" id="txz" hidden></div>
  <div class="card"><h2>Notes prises sur place</h2><textarea id="no" placeholder="Décisions, points à retenir…">${esc(r.notes)}</textarea></div>
  <div class="card"><h2>3. Compte rendu</h2>
  <p class="mut">La transcription et la séparation meneur / participants se font sur le PC, sans internet. Envoyez la réunion au PC (mail ou OneDrive), enregistrez les 3 fichiers dans le dossier <b>C:\\I-ACT\\CompteRendu\\A_traiter</b>, puis lancez « Compte rendu ». Si vous enregistrez directement sur le PC, mettez-les au même endroit.</p>
@@ -351,6 +480,7 @@ V.reunion=async p=>{
  $('#no').onchange=async()=>{const y=await get('reunions',r.id);y.notes=$('#no').value;await put('reunions',y)};
  $('#sup').onclick=async()=>{if(REC.mr)return;if(confirm('Supprimer cette réunion et son enregistrement ?')){await suppr('reunions',r.id,r.chantierId);history.back()}};
  $('#pc').onclick=()=>versPC(r.id);
+ afficheTexte(r);
  $('#bref').onclick=()=>voixMeneur(r.id);$('#bref2').onclick=()=>importAudio(r.id,'ref');
  zoneRec(r);
 };
@@ -359,15 +489,17 @@ function zoneRec(r){
  const z=$('#recz');if(!z)return;
  if(REC.mr&&REC.id===r.id){
   z.innerHTML=`<div class="row" style="justify-content:center"><span class="dot"></span><b id="st">Enregistrement en cours</b></div><div class="big" id="tps">00:00</div><div class="meter"><i id="vu"></i></div>
+  ${liveDispo()?`<div style="margin:10px 0;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--pri2)"><b>Texte en direct</b> <span class="mut" id="lvs">démarrage…</span><div id="lvv"></div><div id="lvt" style="max-height:45vh;overflow:auto"></div><p class="mut" id="lvp" style="font-style:italic;margin:4px 0"></p></div>`:''}
   <div class="warn">Laissez l'appli ouverte et l'écran allumé. Posez le téléphone au centre de la table, micro vers le haut.</div>
   <input id="mn" placeholder="Note pour le point important (facultatif)" style="margin-top:10px">
   <button class="b w" id="mk" style="margin-top:8px">Marquer un point important</button>
   <div class="row" style="margin-top:10px"><button class="b grow" id="pz">Pause</button><button class="b r grow" id="fin">Terminer</button></div>
   <div class="mut" id="mks" style="margin-top:8px"></div>`;
+  if(liveDispo())get('reunions',r.id).then(y=>{LIVE.nv=-1;liveAff(y)});
   const maj=()=>{const t=REC.el+(REC.mr.state==='recording'?(Date.now()-REC.t0)/1000:0);const e=$('#tps');if(e)e.textContent=dur(t);return t};
   REC.tm=setInterval(maj,500);vuMetre(REC.stream,'#vu');
   $('#mk').onclick=async()=>{const y=await get('reunions',r.id);y.marqueurs=y.marqueurs||[];y.marqueurs.push({t:Math.round(maj()),note:$('#mn').value.trim()});await put('reunions',y);$('#mn').value='';$('#mks').textContent=y.marqueurs.length+' point(s) marqué(s)';toast('Point marqué à '+dur(maj()))};
-  $('#pz').onclick=()=>{if(REC.mr.state==='recording'){REC.el+=(Date.now()-REC.t0)/1000;REC.mr.pause();$('#pz').textContent='Reprendre';$('#st').textContent='En pause'}else{REC.t0=Date.now();REC.mr.resume();$('#pz').textContent='Pause';$('#st').textContent='Enregistrement en cours'}};
+  $('#pz').onclick=()=>{if(REC.mr.state==='recording'){REC.el+=(Date.now()-REC.t0)/1000;REC.mr.pause();liveStop();liveEtat('en pause');$('#pz').textContent='Reprendre';$('#st').textContent='En pause'}else{REC.t0=Date.now();REC.mr.resume();liveStart(r.id);$('#pz').textContent='Pause';$('#st').textContent='Enregistrement en cours'}};
   $('#fin').onclick=()=>{if(confirm('Terminer l\'enregistrement ?')){REC.fin=maj();REC.mr.stop()}};
  }else if(r.audio){
   z.innerHTML=`<p class="ok">Réunion enregistrée · ${dur(r.duree||0)}${r.recupere?' (récupérée après interruption)':''}</p><audio controls id="aud" style="width:100%"></audio>
@@ -377,6 +509,7 @@ function zoneRec(r){
   z.innerHTML=`<p class="mut">Enregistrement de qualité, sauvegardé toutes les 10 secondes : même si l'appli se ferme, la réunion est récupérée.</p><button class="b r w" id="go">Démarrer l'enregistrement</button><div class="warn" id="micErr" hidden style="margin-top:10px"></div><button class="b w" id="dicta" style="margin-top:10px">Dictaphone du téléphone / importer un fichier audio</button>`;
   $('#dicta').onclick=()=>importAudio(r.id,'audio');
   $('#go').onclick=()=>demarrer(r.id);
+  if(liveDispo()){const d=document.createElement('div');d.className='mut';d.style.marginTop='10px';d.id='lvpre';z.append(d);liveVerif()}
  }
 }
 
@@ -392,8 +525,8 @@ async function demarrer(id){
  mr.onstop=async()=>{await new Promise(s=>setTimeout(s,400));
   const ch=(await by('chunks','r',id)).sort((a,b)=>a.seq-b.seq);const y=await get('reunions',id);
   y.audio=new Blob(ch.map(x=>x.blob),{type:y.mime});y.duree=Math.round(REC.fin||y.duree||0);y.etat='fini';await put('reunions',y);
-  for(const x of ch)await del('chunks',x.id);stopTout();toast('Réunion enregistrée');if(cur.v==='reunion')render()};
- mr.start(10000);wake();zoneRec(r);
+  for(const x of ch)await del('chunks',x.id);liveStop();stopTout();toast('Réunion enregistrée');if(cur.v==='reunion')render()};
+ mr.start(10000);wake();zoneRec(r);liveStart(id);try{$('#recz').scrollIntoView({behavior:'smooth'})}catch(e){}
 }
 
 async function voixMeneur(id){
@@ -427,13 +560,62 @@ async function versPC(id){
  const files=[fa];let fr=null;
  if(r.ref){fr=new File([r.ref],`${base}_meneur.${extOf(r.refMime||r.ref.type||'')}`,{type:r.ref.type});files.push(fr)}
  const meta={format:'acteis-reunion',version:1,technicien:cf.tech,chantier:{nom:c.nom,client:c.client,adresse:c.adresse,ref:c.ref},
-  reunion:{titre:r.titre,date:new Date(r.date).toISOString(),date_locale:dFr(r.date)+' '+hFr(r.date),lieu:r.lieu,meneur:r.meneur,participants:r.participants,ordre_du_jour:r.ordre,notes:r.notes,duree_s:r.duree,marqueurs:r.marqueurs||[]},
+  reunion:{titre:r.titre,date:new Date(r.date).toISOString(),date_locale:dFr(r.date)+' '+hFr(r.date),lieu:r.lieu,meneur:r.meneur,participants:r.participants,ordre_du_jour:r.ordre,notes:r.notes,duree_s:r.duree,texte_direct:texteBrut(r),marqueurs:r.marqueurs||[]},
   fichiers:{audio:fa.name,meneur:fr?fr.name:null}};
  files.unshift(new File([JSON.stringify(meta,null,1)],base+'.json',{type:'application/json'}));
  const tot=files.reduce((s,f)=>s+f.size,0);
  if(tot>20e6)toast('Enregistrement de '+Math.round(tot/1e6)+' Mo : préférez OneDrive au mail',5000);
  await envoyer(files,'Réunion à transcrire : '+r.titre+' ('+dFr(r.date)+')',`Réunion « ${r.titre} » – chantier ${c.nom} – ${dFr(r.date)} – durée ${dur(r.duree||0)}.\nEnregistrer les pièces jointes dans C:\\I-ACT\\CompteRendu\\A_traiter puis lancer « Compte rendu ».`,cf.mailPC);
 }
+
+/* ---------- Texte en direct (Azure Speech, Microsoft) ---------- */
+const SPEECH={res:'',region:'francecentral'};
+const SPEECH_SCOPE=['https://cognitiveservices.azure.com/.default'];
+const LIVE={};
+const liveDispo=()=>!!(SPEECH.res&&window.SpeechSDK);
+async function jetonSpeech(interactif){await msPret;const a=compte();if(!MS||!a){if(interactif)connexion();throw new Error('login')}
+ try{return (await MS.acquireTokenSilent({scopes:SPEECH_SCOPE,account:a})).accessToken}catch(e){if(interactif)MS.acquireTokenRedirect({scopes:SPEECH_SCOPE,account:a});throw new Error('consent')}}
+async function liveVerif(){const d=$('#lvpre');if(!d)return;
+ if(!navigator.onLine){d.textContent="Texte en direct : nécessite du réseau. Sans réseau, seul l'enregistrement est fait (transcription ensuite sur le PC).";return}
+ try{await jetonSpeech(false);d.innerHTML='<span class="ok">Texte en direct prêt</span> : le texte s\'écrira pendant la réunion.'}
+ catch(e){d.innerHTML='Texte en direct : autorisation Microsoft à donner une fois. <button class="b" id="lvok" style="min-height:40px">Autoriser</button>';$('#lvok').onclick=()=>jetonSpeech(true).catch(()=>{})}}
+const nomVoix=(r,v)=>(r.voix&&r.voix[v])||(v&&v!=='Unknown'?v.replace('Guest-','Voix '):'Voix ?');
+async function liveStart(id){
+ clearTimeout(LIVE.retry);if(!liveDispo()||LIVE.tr)return;
+ if(!navigator.onLine){liveEtat("pas de réseau – l'enregistrement continue");LIVE.retry=setTimeout(()=>REC.mr&&REC.mr.state==='recording'&&liveStart(id),15000);return}
+ try{const tk=await jetonSpeech(false),S=SpeechSDK;
+  const cfg=S.SpeechConfig.fromAuthorizationToken('aad#'+SPEECH.res+'#'+tk,SPEECH.region);
+  cfg.speechRecognitionLanguage='fr-FR';cfg.setProperty(S.PropertyId.SpeechServiceResponse_DiarizeIntermediateResults,'true');
+  const tr=new S.ConversationTranscriber(cfg,S.AudioConfig.fromStreamInput(REC.stream));
+  LIVE.tr=tr;LIVE.base=REC.el+(REC.mr.state==='recording'?(Date.now()-REC.t0)/1000:0);
+  tr.transcribing=(s,e)=>{const p=$('#lvp');if(p)p.textContent=(e.result.speakerId&&e.result.speakerId!=='Unknown'?e.result.speakerId.replace('Guest-','Voix ')+' : ':'')+e.result.text};
+  tr.transcribed=async(s,e)=>{if(e.result.reason!==S.ResultReason.RecognizedSpeech||!e.result.text)return;
+   const y=await get('reunions',id);y.texte=y.texte||[];y.texte.push({t:Math.round(LIVE.base+e.result.offset/1e7),v:e.result.speakerId||'',x:e.result.text});await put('reunions',y);liveAff(y)};
+  tr.canceled=(s,e)=>{liveEtat("interrompu ("+(e.errorDetails||'réseau')+") – l'enregistrement continue, nouvel essai…");LIVE.tr=null;try{tr.close()}catch(_){}
+   LIVE.retry=setTimeout(()=>REC.mr&&REC.mr.state==='recording'&&liveStart(id),15000)};
+  tr.startTranscribingAsync(()=>liveEtat('actif'),err=>{LIVE.tr=null;liveEtat('indisponible : '+err)});
+  clearInterval(LIVE.refresh);LIVE.refresh=setInterval(async()=>{try{if(LIVE.tr)LIVE.tr.authorizationToken='aad#'+SPEECH.res+'#'+await jetonSpeech(false)}catch(_){}},25*60000);
+ }catch(e){LIVE.tr=null;liveEtat(e.message==='consent'||e.message==='login'?'autorisation Microsoft nécessaire (bouton « Autoriser » avant la réunion)':'indisponible : '+e.message)}}
+function liveStop(){clearTimeout(LIVE.retry);clearInterval(LIVE.refresh);const tr=LIVE.tr;LIVE.tr=null;if(tr)try{tr.stopTranscribingAsync(()=>tr.close(),()=>tr.close())}catch(e){}}
+function liveEtat(m){const e=$('#lvs');if(e)e.textContent=m}
+function liveAff(r){const b=$('#lvt');if(!b)return;b.innerHTML=texteHTML(r);b.scrollTop=b.scrollHeight;const p=$('#lvp');if(p)p.textContent='';
+ const nv=new Set((r.texte||[]).map(l=>l.v)).size;if(nv!==LIVE.nv){LIVE.nv=nv;$('#lvv').innerHTML=voixHTML(r);lierVoix(r,y=>{b.innerHTML=texteHTML(y)})}}
+const texteHTML=r=>(r.texte||[]).map(l=>`<p style="margin:6px 0"><b style="color:var(--pri)">${esc(nomVoix(r,l.v))}</b> <span class="mut">${dur(l.t)}</span><br>${esc(l.x)}</p>`).join('');
+function voixHTML(r){const vs=[...new Set((r.texte||[]).map(l=>l.v).filter(v=>v&&v!=='Unknown'))];if(!vs.length)return'';
+ const choix=['Meneur'+(r.meneur?' – '+r.meneur:''),...(r.participants||[])];
+ return '<div class="mut" style="margin:8px 0 4px">Qui est qui ? (choisissez une fois, tout le texte est corrigé)</div>'+vs.map(v=>`<div class="row" style="margin:4px 0"><span style="width:64px">${esc(v.replace('Guest-','Voix '))}</span><select data-v="${esc(v)}" class="grow" style="padding:8px"><option value="">${esc(v.replace('Guest-','Voix '))}</option>${choix.map(c=>`<option ${r.voix&&r.voix[v]===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>`).join('')}
+function lierVoix(r,apres){app.querySelectorAll('select[data-v]').forEach(s=>s.onchange=async()=>{const y=await get('reunions',r.id);y.voix=y.voix||{};if(s.value)y.voix[s.dataset.v]=s.value;else delete y.voix[s.dataset.v];await put('reunions',y);apres(y)})}
+const texteBrut=r=>(r.texte||[]).map(l=>`[${dur(l.t)}] ${nomVoix(r,l.v)} : ${l.x}`).join('\n');
+function afficheTexte(r){const z=$('#txz');if(!z||!(r.texte||[]).length||(REC.mr&&REC.id===r.id))return;z.hidden=false;
+ z.innerHTML=`<h2>Texte de la réunion</h2><div id="txv">${voixHTML(r)}</div><div id="txt" style="max-height:55vh;overflow:auto">${texteHTML(r)}</div>
+ <div class="row" style="margin-top:10px"><button class="b grow" id="txc">Copier le texte</button><button class="b p grow" id="txm">Envoyer par mail</button></div>`;
+ lierVoix(r,y=>{$('#txt').innerHTML=texteHTML(y);r=y});
+ $('#txc').onclick=async()=>{try{await navigator.clipboard.writeText(texteBrut(await get('reunions',r.id)));toast('Texte copié')}catch(e){toast('Copie impossible')}};
+ $('#txm').onclick=async()=>mailTexte(await get('reunions',r.id))}
+async function mailTexte(r){const c=await get('chantiers',r.chantierId),cf=await conf();let logo='';try{logo=await b64(await (await fetch('logo.png')).blob())}catch(e){}
+ const titre=`Compte rendu – ${r.titre} – ${dFr(r.date)}`;
+ const html=`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titre)}</title><style>body{font:15px/1.5 Segoe UI,Arial,sans-serif;color:#14161a;max-width:900px;margin:0 auto;padding:20px}h1{color:#0b5d63;font-size:22px}header{border-bottom:4px solid #0b5d63;padding-bottom:10px;margin-bottom:14px}b.v{color:#0b5d63}</style></head><body><header>${logo?`<img src="${logo}" alt="ACTEIS" style="height:56px;float:right">`:''}<div style="font-weight:700;color:#0b5d63">ACTEIS ENR</div><h1>Compte rendu de réunion</h1><div>${esc(r.titre)} – ${esc(c.nom)}${c.client?' ('+esc(c.client)+')':''}<br>${dFr(r.date)} ${hFr(r.date)}${r.lieu?' – '+esc(r.lieu):''} – durée ${dur(r.duree||0)}<br>Meneur : ${esc(r.meneur||'—')}${(r.participants||[]).length?'<br>Participants : '+esc(r.participants.join(', ')):''}</div></header>${r.ordre?`<h3>Ordre du jour</h3><p>${esc(r.ordre)}</p>`:''}${r.notes?`<h3>Notes</h3><p>${esc(r.notes)}</p>`:''}<h3>Transcription</h3>${(r.texte||[]).map(l=>`<p><b class="v">${esc(nomVoix(r,l.v))}</b> <small>${dur(l.t)}</small><br>${esc(l.x)}</p>`).join('')}<p style="color:#5b6670;font-size:12px">Transcription automatique en direct – à relire. ACTEIS ENR.</p></body></html>`;
+ await envoyer([new File([html],`CR_${dIso(r.date)}_${fname(r.titre)}.html`,{type:'text/html'})],titre,`Bonjour,\n\nVeuillez trouver ci-joint le compte rendu de la réunion « ${r.titre} » du ${dFr(r.date)} (chantier ${c.nom}).\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,cf.mailRapport)}
 
 /* ---------- Réglages ---------- */
 V.reglages=async()=>{
