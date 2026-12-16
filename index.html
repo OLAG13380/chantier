@@ -34,7 +34,8 @@ input,textarea,select{width:100%;font:16px system-ui,sans-serif;padding:11px;bor
 textarea{min-height:90px;resize:vertical}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .tabs{display:flex;gap:6px;margin:0 0 12px}
-.tabs button{flex:1;min-height:44px;border:0;border-radius:9px;background:var(--pri2);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer}
+.tabs button{flex:1 1 auto;padding:0 4px;min-height:44px;border:0;border-radius:9px;background:var(--pri2);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer}
+@media(max-width:400px){.tabs{gap:4px}.tabs button{font-size:14px}}
 .tabs button.on{background:var(--pri);color:#fff}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .ph{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer}
@@ -45,6 +46,9 @@ textarea{min-height:90px;resize:vertical}
 .tag.Anomalie{background:#fde2e4;color:#8c1020}
 .list>div{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
 .list>div:first-child{border-top:0}
+button.del{flex:none;min-width:48px;min-height:48px;border:0;border-radius:10px;background:transparent;color:var(--mut);cursor:pointer;display:grid;place-items:center}
+button.del:hover{color:var(--rec)}
+button.b.sup{color:light-dark(#b3172c,#ff8a96)}
 .big{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center;letter-spacing:1px}
 .meter{height:12px;border-radius:6px;background:var(--pri2);overflow:hidden;margin:10px 0}
 .meter i{display:block;height:100%;width:0;background:var(--pri);transition:width .08s}
@@ -71,6 +75,7 @@ img.full{width:100%;border-radius:10px;display:block}
 <main id="app"><p class="mut">Chargement…</p></main>
 <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="fGal" accept="image/*" multiple hidden>
+<input type="file" id="fDoc" multiple hidden>
 <input type="file" id="fImp" accept=".json,application/json" hidden>
 <input type="file" id="fAud" accept="audio/*" capture hidden>
 <script src="msal-browser.min.js"></script>
@@ -94,14 +99,15 @@ const jourFr=t=>new Date(t).toLocaleDateString('fr-FR',{weekday:'long',day:'2-di
 const charge=(src,glob)=>window[glob]?Promise.resolve():new Promise((ok,ko)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>ko(new Error('module '+src+' indisponible (ouvrez l\'appli une fois avec du réseau)'));document.head.append(e)});
 
 /* ---------- Base de données locale (IndexedDB) ---------- */
-const db=new Promise((ok,ko)=>{const r=indexedDB.open('acteis-chantier',2);
+const db=new Promise((ok,ko)=>{const r=indexedDB.open('acteis-chantier',3);
  r.onupgradeneeded=()=>{const d=r.result,has=n=>d.objectStoreNames.contains(n);
   if(!has('chantiers'))d.createObjectStore('chantiers',{keyPath:'id'});
   if(!has('photos'))d.createObjectStore('photos',{keyPath:'id'}).createIndex('c','chantierId');
   if(!has('reunions'))d.createObjectStore('reunions',{keyPath:'id'}).createIndex('c','chantierId');
   if(!has('chunks'))d.createObjectStore('chunks',{keyPath:'id'}).createIndex('r','reunionId');
   if(!has('reglages'))d.createObjectStore('reglages',{keyPath:'k'});
-  if(!has('tomb'))d.createObjectStore('tomb',{keyPath:'id'});};
+  if(!has('tomb'))d.createObjectStore('tomb',{keyPath:'id'});
+  if(!has('docs'))d.createObjectStore('docs',{keyPath:'id'}).createIndex('c','chantierId');};
  r.onblocked=()=>{document.querySelector('#app').innerHTML='<div class="card"><b>Mise à jour de l\'appli</b><p>Une autre fenêtre ou un autre onglet ACTEIS Chantier est encore ouvert avec l\'ancienne version. Fermez-le : cette page se mettra à jour toute seule.</p></div>'};
  r.onsuccess=()=>{const d=r.result;d.onversionchange=()=>{d.close();location.reload()};ok(d)};r.onerror=()=>ko(r.error)});
 const rq=r=>new Promise((ok,ko)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
@@ -138,6 +144,28 @@ async function envoyer(files,titre,texte,mail){
 }
 const b64=blob=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(blob)});
 const unb64=async u=>(await fetch(u)).blob();
+const taille=n=>n<1e6?Math.max(1,Math.round(n/1e3))+' ko':(n/1e6).toFixed(1).replace('.',',')+' Mo';
+const docIco=n=>{const e=(n.split('.').pop()||'').toLowerCase();return /^docx?$|^odt$|^rtf$/.test(e)?'📝':/^xls[xm]?$|^ods$|^csv$/.test(e)?'📊':e==='pdf'?'📕':/^pptx?$/.test(e)?'📽️':/^(jpe?g|png|heic|gif|webp)$/.test(e)?'🖼️':'📄'};
+async function ouvrirDoc(d){if(!d)return;const f=new File([d.blob],d.nom,{type:d.blob.type||'application/octet-stream'});
+ if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+ dl(f,d.nom)}
+let docChantier=null;
+
+/* ---------- Suppression d'un chantier ---------- */
+const POUBELLE='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+async function viderChantier(id){
+ for(const x of await by('photos','c',id))await del('photos',x.id);
+ for(const x of await by('reunions','c',id)){for(const k of await by('chunks','r',x.id))await del('chunks',k.id);await del('reunions',x.id)}
+ for(const x of await by('docs','c',id))await del('docs',x.id);
+}
+async function supprChantier(id){
+ if(REC.mr&&REC.mr.state!=='inactive'){toast('Arrêtez d\'abord l\'enregistrement');return false}
+ const c=await get('chantiers',id);if(!c)return false;
+ const np=(await by('photos','c',id)).length,nr=(await by('reunions','c',id)).length,nd=(await by('docs','c',id)).length;
+ if(!confirm('Supprimer le chantier « '+c.nom+' » ?\n\n'+np+' photo(s), '+nr+' réunion(s) et '+nd+' document(s) seront supprimés.\n\n'
+  +(compte()?'Il sera aussi retiré de OneDrive et des autres appareils à la prochaine synchronisation.\n\nAttention : les documents de l\'onglet Documents ne sont pas sur OneDrive. Ils seront perdus définitivement, y compris ceux ajoutés sur un autre appareil.':'OneDrive n\'est pas connecté ici : ce qui n\'a jamais été synchronisé sera perdu définitivement.')))return false;
+ await suppr('chantiers',id,id);await viderChantier(id);
+ toast('Chantier supprimé');return true}
 
 /* ---------- Écrans ---------- */
 const V={};
@@ -147,10 +175,11 @@ V.home=async()=>{
  const cs=(await all('chantiers')).sort((a,b)=>b.maj-a.maj);
  const ph=await all('photos'),re=await all('reunions');
  app.innerHTML=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">Mes chantiers</h2><button class="b" id="imp">Importer</button></div>
- <div class="list" style="margin-top:8px">${cs.map(c=>`<div data-id="${esc(c.id)}"><div class="grow"><b>${esc(c.nom)}</b><div class="mut">${esc(c.client||'')}${c.client?' · ':''}${ph.filter(p=>p.chantierId===c.id).length} photo(s) · ${re.filter(r=>r.chantierId===c.id).length} réunion(s)</div></div><span class="mut">${dFr(c.maj)}</span></div>`).join('')||'<p class="mut">Aucun chantier. Créez-en un avec le bouton en bas.</p>'}</div></div>
+ <div class="list" style="margin-top:8px">${cs.map(c=>`<div data-id="${esc(c.id)}"><div class="grow"><b>${esc(c.nom)}</b><div class="mut">${esc(c.client||'')}${c.client?' · ':''}${ph.filter(p=>p.chantierId===c.id).length} photo(s) · ${re.filter(r=>r.chantierId===c.id).length} réunion(s)</div></div><span class="mut">${dFr(c.maj)}</span><button type="button" class="del" data-sup="${esc(c.id)}" aria-label="Supprimer le chantier ${esc(c.nom)}" title="Supprimer">${POUBELLE}</button></div>`).join('')||'<p class="mut">Aucun chantier. Créez-en un avec le bouton en bas.</p>'}</div></div>
  <p class="mut">Tout est enregistré sur cet appareil et fonctionne sans réseau. Touchez « OneDrive » en haut et connectez-vous avec votre compte ACTEIS : chantiers, photos et réunions se retrouvent automatiquement sur le PC et le téléphone dès qu'il y a du réseau.</p>
  <div class="fab"><button class="b p" id="nv">+ Nouveau chantier</button></div>`;
  app.querySelectorAll('.list>div[data-id]').forEach(d=>d.onclick=()=>nav('chantier',{id:d.dataset.id,tab:'photos'}));
+ app.querySelectorAll('[data-sup]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(await supprChantier(b.dataset.sup))render()});
  $('#nv').onclick=()=>nav('editChantier',{});
  $('#imp').onclick=()=>$('#fImp').click();
 };
@@ -163,14 +192,11 @@ V.editChantier=async p=>{
  <label for="cli">Client / site</label><input id="cli" value="${esc(c.client)}">
  <label for="adr">Adresse</label><input id="adr" value="${esc(c.adresse)}">
  <label for="ref">N° d'affaire / commande</label><input id="ref" value="${esc(c.ref)}">
- <div class="row" style="margin-top:16px"><button class="b p grow">Enregistrer</button>${p.id?'<button type="button" class="b" id="sup">Supprimer</button>':''}</div></form>`;
+ <div class="row" style="margin-top:16px"><button class="b p grow">Enregistrer</button>${p.id?'<button type="button" class="b sup" id="sup">Supprimer</button>':''}</div></form>`;
  $('#f').onsubmit=async e=>{e.preventDefault();
   const n={...c,id:c.id||uid(),nom:$('#nom').value.trim(),client:$('#cli').value.trim(),adresse:$('#adr').value.trim(),ref:$('#ref').value.trim(),cree:c.cree||Date.now(),maj:Date.now()};
   await put('chantiers',n);p.id?history.back():nav('chantier',{id:n.id,tab:'photos'},true)};
- if(p.id)$('#sup').onclick=async()=>{if(!confirm('Supprimer ce chantier, ses photos et ses réunions ?'))return;
-  for(const x of await by('photos','c',p.id))await del('photos',x.id);
-  for(const x of await by('reunions','c',p.id))await del('reunions',x.id);
-  await suppr('chantiers',p.id,p.id);history.go(-2)};
+ if(p.id)$('#sup').onclick=async()=>{if(await supprChantier(p.id))history.go(-2)};
 };
 
 let photoChantier=null;
@@ -178,8 +204,8 @@ V.chantier=async p=>{
  const c=await get('chantiers',p.id);if(!c)return nav('home',{},true);
  head(c.nom,true);
  const tab=p.tab||'photos';
- const T=`<div class="tabs">${[['photos','Photos'],['reunions','Réunions'],['envoi','Envoyer']].map(([k,l])=>`<button class="${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>`;
- let h=`<div class="mut" style="margin-bottom:10px">${esc([c.client,c.adresse,c.ref&&('Affaire '+c.ref)].filter(Boolean).join(' · '))} <a href="#" id="ed">modifier</a></div>`+T;
+ const T=`<div class="tabs">${[['photos','Photos'],['reunions','Réunions'],['docs','Documents'],['envoi','Envoyer']].map(([k,l])=>`<button class="${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>`;
+ let h=`<div class="mut" style="margin-bottom:10px">${esc([c.client,c.adresse,c.ref&&('Affaire '+c.ref)].filter(Boolean).join(' · '))} <a href="#" id="ed">modifier</a> · <a href="#" id="supC">supprimer</a></div>`+T;
  if(tab==='photos'){
   const ps=(await by('photos','c',c.id)).sort((a,b)=>a.date-b.date);
   h+=`<div class="grid">${ps.map(x=>`<div class="ph" data-id="${esc(x.id)}"><img alt="" data-k="${esc(x.id)}"><div><span class="tag ${esc(x.cat)}">${esc(x.cat)}</span>${stBadge(x)} ${esc(hFr(x.date))}<br>${esc(x.comment||'— sans commentaire —')}</div></div>`).join('')||'<p class="mut">Aucune photo. Utilisez « Photo » en bas.</p>'}</div>
@@ -195,6 +221,32 @@ V.chantier=async p=>{
   app.innerHTML=h;
   app.querySelectorAll('.list>div[data-id]').forEach(d=>d.onclick=()=>nav('reunion',{id:d.dataset.id}));
   $('#nr').onclick=()=>nav('editReunion',{chantierId:c.id});
+ }else if(tab==='docs'){
+  const ds=(await by('docs','c',c.id)).sort((a,b)=>b.date-a.date);
+  const ps=await by('photos','c',c.id);const jours=[...new Set(ps.map(x=>dIso(x.date)))].sort().reverse();
+  h+=`<div class="card"><h2>Documents du chantier</h2>
+  <p class="mut">Word, Excel, PDF, plans… Ajoutez vos fichiers ici, puis cochez ceux à envoyer. Les rapports Word / Excel faits dans « Envoyer » s'y rangent tout seuls.</p>
+  <div class="list">${ds.map(d=>`<div data-id="${esc(d.id)}"><input type="checkbox" class="dx" value="${esc(d.id)}" style="width:22px;height:22px;flex:none" aria-label="Joindre ${esc(d.nom)}"><span style="font-size:26px;flex:none">${docIco(d.nom)}</span><div class="grow" data-o="${esc(d.id)}" style="min-width:0"><b style="word-break:break-all">${esc(d.nom)}</b><div class="mut">${dFr(d.date)} · ${taille(d.blob.size)}${d.auto?' · rapport de l\'appli':''}</div></div><button type="button" class="del" data-s="${esc(d.id)}" aria-label="Supprimer ${esc(d.nom)}">${POUBELLE}</button></div>`).join('')||'<p class="mut">Aucun document pour l\'instant.</p>'}</div>
+  <button class="b w" id="adoc" style="margin-top:10px">+ Ajouter des documents</button></div>
+  <div class="card"><h2>Envoyer par mail</h2>
+  <p class="mut">Un seul mail avec les documents cochés ci-dessus, plus, si vous voulez, le rapport photos du jour choisi.</p>
+  ${jours.length?`<label for="mj">Rapport photos à joindre en plus</label><select id="mj"><option value="">Aucun</option>${jours.map(d=>{const [y,m,j]=d.split('-');return `<option value="${d}">${j}/${m}/${y}</option>`}).join('')}<option value="tous">Tous les jours</option></select>
+  <div class="row" style="margin:8px 0"><label class="chk" style="margin:0;color:inherit"><input type="checkbox" id="mw" checked> Word</label><label class="chk" style="margin:0;color:inherit"><input type="checkbox" id="mx"> Excel</label></div>`:''}
+  <button class="b p w" id="dm">Envoyer par mail</button></div>`;
+  app.innerHTML=h;
+  $('#adoc').onclick=()=>{docChantier=c.id;$('#fDoc').click()};
+  app.querySelectorAll('[data-o]').forEach(e=>e.onclick=async()=>ouvrirDoc(await get('docs',e.dataset.o)));
+  app.querySelectorAll('[data-s]').forEach(e=>e.onclick=async()=>{const d=await get('docs',e.dataset.s);if(d&&confirm('Retirer « '+d.nom+' » du chantier ?')){await del('docs',d.id);render()}});
+  $('#dm').onclick=async()=>{try{
+   const ids=[...app.querySelectorAll('.dx:checked')].map(e=>e.value);const files=[];
+   for(const id of ids){const d=await get('docs',id);if(d)files.push(new File([d.blob],d.nom,{type:d.blob.type||'application/octet-stream'}))}
+   const j=$('#mj')&&$('#mj').value;let info='';
+   if(j){const js=j==='tous'?jours:[j];
+    for(const f of [$('#mw').checked&&'word',$('#mx').checked&&'excel'].filter(Boolean)){const r=await creerRapport(c,js,f);if(r){files.push(r.file);info=` pour la période du ${r.periode} (${r.ps.length} photo(s), ${r.nOui} fait, ${r.nNon} pas fait)`}}}
+   if(!files.length)return toast('Cochez au moins un document ou choisissez un rapport');
+   const tot=files.reduce((a,f)=>a+f.size,0);if(tot>20e6)toast('Mail de '+Math.round(tot/1e6)+' Mo : il risque d\'être refusé (limite ~20 Mo)',5000);
+   const cf=await conf();
+   await envoyer(files,`Chantier ${c.nom} – documents`,`Bonjour,\n\nVeuillez trouver ci-joint les documents du chantier « ${c.nom} »${c.client?' ('+c.client+')':''}${info} :\n${files.map(f=>'- '+f.name).join('\n')}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,cf.mailRapport)}catch(e){console.error(e);toast('Envoi impossible : '+e.message,6000)}};
  }else{
   const ps=await by('photos','c',c.id);const auj=ps.filter(x=>dIso(x.date)===dIso(Date.now())).length;
   const jours={};for(const x of ps){const d=dIso(x.date);(jours[d]=jours[d]||{t:x.date,n:0,o:0,k:0}).n++;if(x.statut==='oui')jours[d].o++;if(x.statut==='non')jours[d].k++}
@@ -219,6 +271,7 @@ V.chantier=async p=>{
    $('#xw').onclick=()=>rapportClient(c,jx(),'word');$('#xx').onclick=()=>rapportClient(c,jx(),'excel')}
   $('#exp').onclick=()=>exporter(c);
  }
+ $('#supC').onclick=async e=>{e.preventDefault();if(await supprChantier(c.id))history.back()};
  $('#ed').onclick=e=>{e.preventDefault();nav('editChantier',{id:c.id})};
  app.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>nav('chantier',{id:c.id,tab:b.dataset.t},true));
 };
@@ -322,7 +375,7 @@ async function rapport(c,aujourdhui,jpg){
 
 /* Rapport client Word / Excel */
 async function imgInfo(blob,max){const b=await reduire(blob,max);const bm=await createImageBitmap(b);const r={buf:await b.arrayBuffer(),w:bm.width,h:bm.height};bm.close&&bm.close();return r}
-async function rapportClient(c,jours,format){
+async function creerRapport(c,jours,format){
  if(!jours.length)return toast('Cochez au moins un jour');
  const cf=await conf();
  const ps=(await by('photos','c',c.id)).filter(x=>jours.includes(dIso(x.date))).sort((a,b)=>a.date-b.date);
@@ -333,7 +386,7 @@ async function rapportClient(c,jours,format){
  let logo=null;try{const lb=await (await fetch('logo.png')).blob();const bm=await createImageBitmap(lb);logo={buf:await lb.arrayBuffer(),w:bm.width,h:bm.height}}catch(e){}
  const base=`Rapport_${fname(c.nom)}_${jours.slice().sort()[0]}${jours.length>1?'_'+jours.length+'j':''}`;
  toast('Préparation du rapport '+(format==='word'?'Word':'Excel')+'…',4000);
- try{let file;
+ let file;
  if(format==='word'){await charge('docx.min.js','docx');const D=docx;
   const cel=(ch,w,fill)=>new D.TableCell({children:ch,width:{size:w,type:D.WidthType.PERCENTAGE},shading:fill?{type:D.ShadingType.CLEAR,fill,color:'auto'}:undefined,margins:{top:80,bottom:80,left:100,right:100}});
   const P=(t,o={})=>new D.Paragraph({children:[new D.TextRun({text:t,...o})],spacing:{after:60}});
@@ -381,6 +434,11 @@ async function rapportClient(c,jours,format){
   sy.addRow(['Total',ps.length,nOui,nNon,nNp]).font={bold:true};
   file=new File([await wb.xlsx.writeBuffer()],base+'.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  }
+ await put('docs',{id:uid(),chantierId:c.id,nom:file.name,blob:file,date:Date.now(),auto:1});
+ return {file,periode,ps,nOui,nNon};
+}
+async function rapportClient(c,jours,format){
+ try{const r=await creerRapport(c,jours,format);if(!r)return;const {file,periode,ps,nOui,nNon}=r;const cf=await conf();
  await envoyer([file],`Rapport de chantier – ${c.nom} – ${periode}`,`Bonjour,\n\nVeuillez trouver ci-joint le rapport du chantier « ${c.nom} »${c.client?' ('+c.client+')':''} pour la période du ${periode} : ${ps.length} photo(s), ${nOui} fait, ${nNon} pas fait.\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,cf.mailRapport);
  }catch(e){console.error(e);toast('Rapport impossible : '+e.message,6000)}
 }
@@ -392,19 +450,24 @@ async function exporter(c){
  const o={format:'acteis-chantier',version:1,exporte:Date.now(),chantier:c,photos:[],reunions:[]};
  for(const x of ps)o.photos.push({...x,blob:await b64(x.blob),thumb:x.thumb?await b64(x.thumb):null});
  for(const r of rs)o.reunions.push({...r,audio:r.audio?await b64(r.audio):null,ref:r.ref?await b64(r.ref):null});
+ o.docs=[];for(const d of await by('docs','c',c.id))o.docs.push({...d,blob:await b64(d.blob)});
  const f=new File([JSON.stringify(o)],`Chantier_${fname(c.nom)}_${dIso(Date.now())}.json`,{type:'application/json'});
  const cf=await conf();
  if(f.size>20e6)toast('Fichier de '+Math.round(f.size/1e6)+' Mo : préférez OneDrive au mail',5000);
  await envoyer([f],'Transfert chantier '+c.nom,'Fichier de transfert ACTEIS Chantier : à ouvrir avec « Importer » sur l\'autre appareil.',cf.mailPC);
 }
+$('#fDoc').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length||!docChantier)return;
+ for(const f of fs)await put('docs',{id:uid(),chantierId:docChantier,nom:f.name||('Document_'+dIso(Date.now())),blob:new Blob([await f.arrayBuffer()],{type:f.type}),date:Date.now()});
+ toast(fs.length+' document(s) ajouté(s)');render()};
 $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  try{const o=JSON.parse(await f.text());if(o.format!=='acteis-chantier')throw new Error('ce n\'est pas un fichier ACTEIS Chantier');
   const ex=await get('chantiers',o.chantier.id);
   if(ex&&!confirm('Ce chantier existe déjà ici. Mettre à jour avec le fichier (les photos et réunions présentes ici sont conservées) ?'))return;
   await put('chantiers',{...(ex||{}),...o.chantier,maj:Date.now()});
-  for(const x of o.photos)await put('photos',{...x,blob:await unb64(x.blob),thumb:x.thumb?await unb64(x.thumb):null});
-  for(const r of o.reunions)await put('reunions',{...r,audio:r.audio?await unb64(r.audio):null,ref:r.ref?await unb64(r.ref):null,etat:r.audio?'fini':r.etat==='rec'?'':r.etat});
-  toast(`Importé : ${o.photos.length} photo(s), ${o.reunions.length} réunion(s)`);nav('chantier',{id:o.chantier.id,tab:'photos'});
+  for(const x of o.photos)await put('photos',{...x,blobUp:null,blob:await unb64(x.blob),thumb:x.thumb?await unb64(x.thumb):null});
+  for(const r of o.reunions)await put('reunions',{...r,audioUp:null,refUp:null,audio:r.audio?await unb64(r.audio):null,ref:r.ref?await unb64(r.ref):null,etat:r.audio?'fini':r.etat==='rec'?'':r.etat});
+  for(const d of o.docs||[])await put('docs',{...d,blob:await unb64(d.blob)});
+  toast(`Importé : ${o.photos.length} photo(s), ${o.reunions.length} réunion(s)${o.docs&&o.docs.length?', '+o.docs.length+' document(s)':''}`);nav('chantier',{id:o.chantier.id,tab:'photos'});
  }catch(err){toast('Import impossible : '+err.message,5000)}};
 
 /* ---------- Réunions ---------- */
@@ -669,6 +732,7 @@ async function pousser(){
  for(const t of await all('tomb')){
   const nom=t.type==='chantiers'?'chantier.json':fic[t.type](t.rid);
   ET[t.cid+'/'+nom]=await envoi(t.cid,nom,JSON.stringify({id:t.rid,supprime:true,maj:t.t}),'application/json');
+  if(t.type==='chantiers')for(const i of await liste(t.cid))if(/^[pr]_/.test(i.name)){await g('/me/drive/items/'+i.id,{method:'DELETE'});delete ET[t.cid+'/'+i.name]}
   if(t.type==='photos')try{await g(P(t.cid,'p_'+t.rid+'.jpg'),{method:'DELETE'})}catch(e){}
   await del('tomb',t.id)}
  // chantiers, photos, réunions modifiés
@@ -694,11 +758,12 @@ async function tirer(){
   const jsons=items.filter(i=>i.name.endsWith('.json')).sort((a,b)=>(a.name==='chantier.json'?-1:0)-(b.name==='chantier.json'?-1:0));
   for(const it of jsons){
    const cle=cid+'/'+it.name;if(ET[cle]===it.eTag)continue;
+   if(it.name!=='chantier.json'&&!await get('chantiers',cid))continue; // chantier supprimé : ne pas faire revenir ses éléments
    const o=await (await telecharge(it)).json();
    const n=it.name==='chantier.json'?'chantiers':it.name.startsWith('p_')?'photos':'reunions';
    const loc=await get(n,o.id);
    if(o.supprime){if(loc&&!(loc.dirty&&loc.maj>o.maj)){
-     if(n==='chantiers'){for(const x of await by('photos','c',o.id))await del('photos',x.id);for(const x of await by('reunions','c',o.id))await del('reunions',x.id)}
+     if(n==='chantiers'){await viderChantier(o.id)}
      await del(n,o.id);chg++}
     ET[cle]=it.eTag;continue}
    if(loc&&loc.maj>=o.maj){ET[cle]=it.eTag;continue}
