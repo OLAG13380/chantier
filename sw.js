@@ -1,5 +1,5 @@
 // ACTEIS Chantier – fonctionnement hors ligne
-const C='acteis-chantier-v21';
+const C='acteis-chantier-v22';
 const OCR='acteis-ocr-v1';
 const F=['./','index.html','manifest.json','icon-192.png','icon-512.png','logo.png','msal-browser.min.js','speech-sdk.min.js','speech-processor.js','docx.min.js','exceljs.min.js','https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))});
