@@ -215,7 +215,7 @@ V.editChantier=async p=>{
  if(p.id)$('#sup').onclick=async()=>{if(await supprChantier(p.id))history.go(-2)};
 };
 
-let SELP={cid:null,ids:new Set()};
+let SELP={cid:null,ids:new Set()},LIRE_APRES=null;
 let photoChantier=null,corrigeDe=null,etiquetteDe=null,releveDe=null;
 V.chantier=async p=>{
  const c=await get('chantiers',p.id);if(!c)return nav('home',{},true);
@@ -242,7 +242,7 @@ V.chantier=async p=>{
   const ms=c.machines||[];
   h+=`<p class="mut">Les machines de ce dossier : plaque signalétique, puis relevés en photo (mesures, alarmes, autonomie). Elles s'échangent avec le rapport de maintenance Excel : « Exporter vers Excel » pour le PC, « Importer » pour reprendre la liste du PC.</p>
   ${ms.map((m,i)=>`<div class="card" style="padding:10px" data-m="${i}"><div class="row"><b class="grow">${esc(m.repere||'Machine '+(i+1))}</b><button type="button" class="del" data-ms="${i}" aria-label="Supprimer la machine">${POUBELLE}</button></div>
-   <div class="row" style="gap:10px;align-items:center;margin:4px 0 2px">${m.photoId?`<img data-et="${esc(m.photoId)}" alt="Étiquette" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none">`:''}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><button type="button" class="b" data-etq="${i}" style="min-height:44px">📷 ${m.photoId?'Reprendre l\'étiquette':'Photo de l\'étiquette'}</button><button type="button" class="b" data-etp="${i}" style="min-height:44px">🖼 Choisir dans les photos</button></div></div>
+   <div class="row" style="gap:10px;align-items:center;margin:4px 0 2px">${m.photoId?`<img data-et="${esc(m.photoId)}" alt="Étiquette" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none">`:''}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><button type="button" class="b" data-etq="${i}" style="min-height:44px">📷 ${m.photoId?'Reprendre l\'étiquette':'Photo de l\'étiquette'}</button><button type="button" class="b" data-etp="${i}" style="min-height:44px">🖼 Choisir dans les photos</button>${m.photoId?`<button type="button" class="b p" data-ocr="${i}" style="min-height:44px">🔍 Lire l'étiquette</button>`:''}</div></div>
    ${MCH.map(([k,l,ph])=>`<label>${l}</label><input data-k="${k}" value="${esc(m[k]||'')}" placeholder="${ph}">`).join('')}
    <h3 style="margin:14px 0 4px;font-size:16px">Relevés : mesures et alarmes (${(m.releves||[]).length})</h3>
    ${(m.releves||[]).map((r,j)=>`<div data-r="${j}" style="border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;display:flex;gap:8px;align-items:flex-start">
@@ -250,7 +250,7 @@ V.chantier=async p=>{
      <div class="grow" style="min-width:0"><input data-rk="intitule" list="rlInt" value="${esc(r.intitule||'')}" placeholder="Intitulé (ex. Tension sortie L1-N, Alarme…)" style="margin:0 0 6px">
      <div class="row" style="gap:6px"><input data-rk="valeur" value="${esc(r.valeur||'')}" placeholder="Valeur / libellé" class="grow" style="margin:0"><input data-rk="unite" list="rlUn" value="${esc(r.unite||'')}" placeholder="Unité" style="margin:0;width:80px;flex:none"></div>
      <div class="mut" style="font-size:12px;margin-top:4px">${dFr(r.date)}</div></div>
-     <button type="button" class="del" data-rs="${j}" aria-label="Supprimer le relevé">${POUBELLE}</button></div>`).join('')}
+     <div style="display:flex;flex-direction:column;gap:4px"><button type="button" class="del" data-rs="${j}" aria-label="Supprimer le relevé">${POUBELLE}</button>${r.photoId?`<button type="button" class="b" data-rocr="${j}" title="Lire la photo" style="min-height:36px;padding:0 8px">🔍</button>`:''}</div></div>`).join('')}
    <div class="row" style="gap:6px"><button type="button" class="b grow" data-rph="${i}" style="min-height:44px">📷 Relevé en photo</button><button type="button" class="b" data-rpk="${i}" style="min-height:44px" title="Choisir dans les photos">🖼</button><button type="button" class="b" data-rsp="${i}" style="min-height:44px">+ Sans photo</button></div></div>`).join('')||'<div class="card"><p class="mut" style="margin:0">Aucune machine pour l\'instant.</p></div>'}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b p grow" id="madd">+ Ajouter une machine</button></div>
   <div class="row" style="gap:8px;margin-top:8px"><button class="b grow" id="mexp" ${ms.length?'':'disabled'}>Exporter vers Excel</button><button class="b grow" id="mimp">Importer (Excel / CSV)</button></div>
@@ -264,8 +264,22 @@ V.chantier=async p=>{
   $('#madd').onclick=async()=>{await maj(L=>L.push({id:uid(),repere:'Machine '+(L.length+1)}));render();setTimeout(()=>{const z=app.querySelectorAll('[data-m]');z[z.length-1]?.scrollIntoView({behavior:'smooth'})},100)};
   for(const m of ms)if(m.photoId){const im=app.querySelector(`img[data-et="${CSS.escape(m.photoId)}"]`);get('photos',m.photoId).then(x=>{if(x&&im){im.src=URL.createObjectURL(x.thumb||x.blob);im.onclick=()=>visionneuse([x],0)}else if(im)im.remove()})}
   app.querySelectorAll('[data-etq]').forEach(b=>b.onclick=()=>{photoChantier=c.id;etiquetteDe=+b.dataset.etq;$('#fCam').click()});
-  app.querySelectorAll('[data-etp]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.etp;const id=await choisirPhoto(c,'Étiquette de la machine');if(!id)return;const x=await get('photos',id);if(x){x.cat='Plaque';await put('photos',x)}await maj(L=>{L[i].photoId=id});toast('Étiquette associée');render()});
-  app.querySelectorAll('[data-rpk]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.rpk;const id=await choisirPhoto(c,'Photo du relevé');if(!id)return;const x=await get('photos',id);if(x&&x.cat!=='Plaque'){x.cat='Mesure';await put('photos',x)}await maj(L=>{L[i].releves=L[i].releves||[];L[i].releves.push({id:uid(),photoId:id,date:x?x.date:Date.now()})});toast('Relevé ajouté : saisissez l\'intitulé et la valeur');render()});
+
+  const lirePlaque=async i=>{const y=await get('chantiers',c.id);const m=y.machines[i];if(!m||!m.photoId)return;
+   try{const o=await lirePhoto(m.photoId,'plaque');const pris=[];await maj(L=>{for(const k of ['marque','modele','puissance','serie','annee'])if(o[k]&&!L[i][k]){L[i][k]=o[k];pris.push(k)}});
+    toast(pris.length?'Lu sur l\'étiquette : '+pris.map(k=>o[k]).join(' · ')+' — vérifiez':'Rien de nouveau lu sur l\'étiquette (photo nette, de face, bien éclairée ?)',8000);render()}
+   catch(e){console.error(e);toast('Lecture impossible : '+(navigator.onLine?e.message:'la première lecture demande du réseau'),7000)}};
+  const lireReleve=async(i,j)=>{const y=await get('chantiers',c.id);const r=y.machines[i].releves[j];if(!r||!r.photoId)return;
+   try{const L2=await lirePhoto(r.photoId,'releve');if(!L2.length){toast('Aucune valeur lue (photo nette, sans reflet, assez près ?)',7000);return}
+    await maj(L=>{const R=L[i].releves;const a=R[j];const [p,...rest]=L2;if(!a.intitule)a.intitule=p.intitule;if(!a.valeur){a.valeur=p.valeur;a.unite=p.unite||a.unite}
+     rest.forEach((q,k)=>R.splice(j+1+k,0,{id:uid(),photoId:a.photoId,date:a.date,...q}))});
+    toast(L2.length+' valeur(s) lue(s) — vérifiez et corrigez si besoin',7000);render()}
+   catch(e){console.error(e);toast('Lecture impossible : '+(navigator.onLine?e.message:'la première lecture demande du réseau'),7000)}};
+  app.querySelectorAll('[data-ocr]').forEach(b=>b.onclick=()=>lirePlaque(+b.dataset.ocr));
+  app.querySelectorAll('[data-rocr]').forEach(b=>b.onclick=()=>lireReleve(+b.closest('[data-m]').dataset.m,+b.dataset.rocr));
+  if(LIRE_APRES){const a=LIRE_APRES;LIRE_APRES=null;if(a.t==='plaque')lirePlaque(a.i);else lireReleve(a.i,a.j)}
+  app.querySelectorAll('[data-etp]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.etp;const id=await choisirPhoto(c,'Étiquette de la machine');if(!id)return;const x=await get('photos',id);if(x){x.cat='Plaque';await put('photos',x)}await maj(L=>{L[i].photoId=id});LIRE_APRES={t:'plaque',i};render()});
+  app.querySelectorAll('[data-rpk]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.rpk;const id=await choisirPhoto(c,'Photo du relevé');if(!id)return;const x=await get('photos',id);if(x&&x.cat!=='Plaque'){x.cat='Mesure';await put('photos',x)}let jj=0;await maj(L=>{L[i].releves=L[i].releves||[];L[i].releves.push({id:uid(),photoId:id,date:x?x.date:Date.now()});jj=L[i].releves.length-1});LIRE_APRES={t:'releve',i,j:jj};render()});
   app.querySelectorAll('[data-rph]').forEach(b=>b.onclick=()=>{photoChantier=c.id;releveDe=+b.dataset.rph;$('#fCam').click()});
   app.querySelectorAll('[data-rsp]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.rsp;await maj(L=>{L[i].releves=L[i].releves||[];L[i].releves.push({id:uid(),date:Date.now()})});render()});
   app.querySelectorAll('[data-r] input').forEach(inp=>inp.onchange=async()=>{const i=+inp.closest('[data-m]').dataset.m,j=+inp.closest('[data-r]').dataset.r;await maj(L=>{L[i].releves[j][inp.dataset.rk]=inp.value.trim()})});
@@ -282,7 +296,7 @@ V.chantier=async p=>{
   <div class="row" style="gap:8px"><div class="grow"><label for="kn">Nom</label><input id="kn" value="${esc(k.nom||'')}" autocomplete="family-name"></div><div class="grow"><label for="kp">Prénom</label><input id="kp" value="${esc(k.prenom||'')}" autocomplete="given-name"></div></div>
   <label for="kf">Fonction (facultatif)</label><input id="kf" value="${esc(k.fonction||'')}" placeholder="ex. responsable technique">
   <label for="km">Mail</label><input id="km" type="email" inputmode="email" value="${esc(k.mail||c.mail||'')}">
-  <div class="row" style="margin-top:12px;align-items:flex-end"><label for="ksu" class="grow" style="margin:0">Suivi de l'intervention (commentaires des photos)</label><button type="button" class="b" id="ksr" style="min-height:38px">↻ Reprendre les photos</button></div>
+  <div class="row" style="margin-top:12px;align-items:flex-end"><label for="ksu" class="grow" style="margin:0">Suivi de l'intervention (photos, machines, notes de réunion)</label><button type="button" class="b" id="ksr" style="min-height:38px">↻ Reprendre les commentaires</button></div>
   <textarea id="ksu" rows="6" placeholder="Les commentaires des photos s'ajoutent ici ; vous pouvez les retoucher.">${esc(k.suivi??'')}</textarea>
   <label for="kco">Commentaires du client</label><textarea id="kco" rows="4" placeholder="Remarques, réserves, demandes…">${esc(k.com||'')}</textarea>
   <label>Signature du client</label>
@@ -291,9 +305,13 @@ V.chantier=async p=>{
   <div class="row" style="margin-top:6px"><button type="button" class="b" id="sgc" style="min-height:40px">Effacer la signature</button><span class="mut grow" style="text-align:right">${k.date?'Signé le '+dFr(k.date)+' à '+hFr(k.date):''}</span></div>
   <div class="row" style="margin-top:12px;gap:8px"><button class="b grow" id="ksv">Enregistrer</button><button class="b p grow" id="kenv">📩 Enregistrer et envoyer</button></div></div>`;
   app.innerHTML=h;
-  const suiviPhotos=async()=>(await by('photos','c',c.id)).filter(x=>x.comment&&!/^Étiquette machine|^Relevé –/.test(x.comment)).sort((a,b)=>a.date-b.date).map(x=>`- ${dFr(x.date)} · ${x.cat}${x.statut?' · '+ST[x.statut]+(x.faitLe&&x.statut==='oui'?' (corrigé le '+dFr(x.faitLe)+')':''):''} : ${x.comment}`).join('\n');
+  const suiviPhotos=async()=>{const y=await get('chantiers',c.id);const L=[];
+   for(const x of (await by('photos','c',c.id)).filter(x=>x.comment&&!/^Étiquette machine|^Relevé –/.test(x.comment)).sort((a,b)=>a.date-b.date))L.push(`- ${dFr(x.date)} · ${x.cat}${x.statut?' · '+ST[x.statut]+(x.faitLe&&x.statut==='oui'?' (corrigé le '+dFr(x.faitLe)+')':''):''} : ${x.comment}`);
+   for(const m of y.machines||[]){if(m.notes)L.push(`- Machine ${m.repere||''} : ${m.notes}`);for(const r of m.releves||[])if(r.intitule||r.valeur)L.push(`- Machine ${m.repere||''} · ${dFr(r.date)} · ${r.intitule||'Relevé'} : ${[r.valeur,r.unite].filter(Boolean).join(' ')}`)}
+   for(const r of (await by('reunions','c',c.id)).sort((a,b)=>a.date-b.date)){if(r.notes)L.push(`- Réunion « ${r.titre} » du ${dFr(r.date)} : ${r.notes.replace(/\n+/g,' ')}`);for(const m of r.marqueurs||[])if(m.note)L.push(`- Réunion « ${r.titre} » [${dur(m.t||0)}] : ${m.note}`)}
+   return L.join('\n')};
   if(k.suivi==null)$('#ksu').value=await suiviPhotos();
-  $('#ksr').onclick=async()=>{if($('#ksu').value.trim()&&!confirm('Remplacer le texte du suivi par les commentaires actuels des photos ?'))return;$('#ksu').value=await suiviPhotos()};
+  $('#ksr').onclick=async()=>{if($('#ksu').value.trim()&&!confirm('Remplacer le texte du suivi par les commentaires actuels (photos, machines, notes) ?'))return;$('#ksu').value=await suiviPhotos()};
   const cv=$('#sg'),ctx=cv.getContext('2d');let vide=!k.sig,modif=false;
   const taille=()=>{const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;const old=(vide||!modif)?null:cv.toDataURL();cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#111';
    const src=old||k.sig;if(src){const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,r.width,r.height);im.src=src}};
@@ -431,8 +449,8 @@ async function ajoutPhotos(files){
  let last;
  for(const f of files){
   const x={id:uid(),chantierId:photoChantier,blob:await reduire(f,1800),thumb:await reduire(f,400),date:f.lastModified&&files.length>1?f.lastModified:Date.now(),cat:'Pendant',comment:''};
-  if(releveDe!=null){const y=await get('chantiers',photoChantier);const m=(y.machines||[])[releveDe];if(m){x.cat='Mesure';x.comment='Relevé – '+(m.repere||'');m.releves=m.releves||[];m.releves.push({id:uid(),photoId:x.id,date:x.date});y.maj=Date.now();await put('chantiers',y)}}
-  if(etiquetteDe!=null){const y=await get('chantiers',photoChantier);const m=(y.machines||[])[etiquetteDe];if(m){x.cat='Plaque';x.comment='Étiquette machine – '+(m.repere||'')+(m.serie?' – n° '+m.serie:'');m.photoId=x.id;y.maj=Date.now();await put('chantiers',y)}}
+  if(releveDe!=null){const y=await get('chantiers',photoChantier);const m=(y.machines||[])[releveDe];if(m){x.cat='Mesure';x.comment='Relevé – '+(m.repere||'');m.releves=m.releves||[];m.releves.push({id:uid(),photoId:x.id,date:x.date});LIRE_APRES={t:'releve',i:releveDe,j:m.releves.length-1};y.maj=Date.now();await put('chantiers',y)}}
+  if(etiquetteDe!=null){const y=await get('chantiers',photoChantier);const m=(y.machines||[])[etiquetteDe];if(m){x.cat='Plaque';x.comment='Étiquette machine – '+(m.repere||'')+(m.serie?' – n° '+m.serie:'');m.photoId=x.id;LIRE_APRES={t:'plaque',i:etiquetteDe};y.maj=Date.now();await put('chantiers',y)}}
   if(corrigeDe){const o=await get('photos',corrigeDe);if(o){Object.assign(x,{cat:'Après',statut:'oui',comment:'Correction : '+(o.comment||'point relevé le '+dFr(o.date)),corrige:o.id});o.statut='oui';o.faitLe=Date.now();o.corrigePar=x.id;await put('photos',o)}corrigeDe=null}
   await put('photos',x);last=x.id;
   if(navigator.geolocation)navigator.geolocation.getCurrentPosition(async g=>{const y=await get('photos',x.id);if(y){y.gps=[+g.coords.latitude.toFixed(6),+g.coords.longitude.toFixed(6)];await put('photos',y)}},()=>{},{timeout:15000,maximumAge:60000});
@@ -659,6 +677,8 @@ async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf
  y+=3;pdf.setDrawColor(11,93,99);pdf.setLineWidth(.8);pdf.line(M,y,PW-M,y);y+=6;
  txt('Client présent',{b:1,s:13,c:[11,93,99]});y+=2;
  ligne('Nom',[k.civ,k.nom&&k.nom.toUpperCase(),k.prenom].filter(Boolean).join(' '));ligne('Fonction',k.fonction);ligne('Mail',k.mail);
+ if((c.machines||[]).length){y+=4;txt((c.machines.length>1?'Machines':'Machine')+' concernée'+(c.machines.length>1?'s':''),{b:1,s:13,c:[11,93,99]});y+=1;
+  for(const mm of c.machines){if(y>255){pdf.addPage();y=M}y+=1.5;txt(mm.repere||'Machine',{b:1,s:10.5});txt([mm.marque,mm.modele,mm.puissance,mm.serie&&'N° de série '+mm.serie,mm.annee&&'mise en service '+mm.annee].filter(Boolean).join(' · ')||'-',{s:9.5,x:M+3,w:CW-3});if(mm.notes)txt(mm.notes,{s:9.5,x:M+3,w:CW-3,c:[91,102,112]})}}
  if(k.suivi){y+=4;txt("Suivi de l'intervention",{b:1,s:13,c:[11,93,99]});y+=2;for(const l of k.suivi.split('\n')){if(y>250){pdf.addPage();y=M}txt(l,{s:10})}}
  if(y>215){pdf.addPage();y=M}
  y+=4;txt('Commentaires du client',{b:1,s:13,c:[11,93,99]});y+=2;
@@ -724,6 +744,37 @@ async function choisirPhoto(c,titre){const ps=(await by('photos','c',c.id)).sort
   ps.forEach(x=>{const im=d.querySelector(`[data-pk="${CSS.escape(x.id)}"] img`);const u=URL.createObjectURL(x.thumb||x.blob);im.src=u});
   d.onclick=e=>{if(e.target===d)fin(null)};d.querySelector('#pkx').onclick=()=>fin(null);
   d.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>fin(b.dataset.pk))})}
+
+/* ---------- Lecture automatique des photos (OCR hors ligne, dans l'appli) ---------- */
+let OCRW=null;
+async function ocrWorker(){if(OCRW)return OCRW;await charge('ocr/tesseract.min.js','Tesseract');
+ const base=new URL('ocr/',location.href).href;
+ OCRW=await Tesseract.createWorker(['fra','eng'],1,{workerPath:base+'worker.min.js',corePath:base,langPath:base.replace(/\/$/,''),gzip:true,workerBlobURL:false,cacheMethod:'write'});
+ await OCRW.setParameters({preserve_interword_spaces:'1'});return OCRW}
+async function ocrTexte(blob){const bm=await createImageBitmap(blob);const k=Math.min(1,2200/Math.max(bm.width,bm.height));const cv=document.createElement('canvas');cv.width=Math.round(bm.width*k);cv.height=Math.round(bm.height*k);
+ const g=cv.getContext('2d');g.filter='grayscale(1) contrast(1.35)';g.drawImage(bm,0,0,cv.width,cv.height);
+ const w=await ocrWorker();const r=await w.recognize(cv);return (r.data.text||'').replace(/[|]/g,'I')}
+const MARQUES=['Socomec','Eaton','Schneider','APC','Legrand','Riello','Vertiv','Liebert','Emerson','ABB','AEG','Chloride','Gutor','Benning','Borri','Piller','Salicru','Inform','Delta','Huawei','General Electric','GE','Mitsubishi','Toshiba','Siemens','MGE','Merlin Gerin','Masterys','Galaxy','Newave','Centiel','Kehua','Makelsan','Infosec','Fuji','Hitachi','Yuasa','Exide','Fiamm','Enersys','Hoppecke','Saft','CSB','Panasonic','Sonnenschein','Varta','AEG PS','Socomec Sicon'];
+function analysePlaque(t){const T=t.replace(/\r/g,''),L=T.split('\n').map(l=>l.trim()).filter(Boolean),o={};
+ for(const m of MARQUES){const re=new RegExp('\\b'+m.replace(/ /g,'\\s*')+'\\b','i');if(re.test(T)){o.marque=m;break}}
+ let m=T.match(/(?:S\s*\/?\s*N|Serial(?:\s*(?:No|Number|N°))?|N°\s*(?:de\s*)?s[ée]rie|No\.?\s*s[ée]rie|Num[ée]ro\s*de\s*s[ée]rie|SN)\s*[:#.]?\s*([A-Z0-9][A-Z0-9\-\/]{4,})/i);if(m)o.serie=m[1].toUpperCase();
+ m=T.match(/(\d{1,4}(?:[.,]\d{1,2})?)\s*(kVA|KVA|kva)\b/);if(m)o.puissance=m[1].replace('.',',')+' kVA';else{m=T.match(/(\d{1,4}(?:[.,]\d{1,2})?)\s*(kW|KW)\b/);if(m)o.puissance=m[1].replace('.',',')+' kW'}
+ m=T.match(/(?:Mod[eè]le|Model|Type|Ref(?:[ée]rence)?|P\/N|Part\s*No)\s*[:.]?\s*([A-Za-z0-9][\w\-\/ .]{2,30})/i);if(m)o.modele=m[1].replace(/\s{2,}.*/,'').trim();
+ m=T.match(/(?:Date|Mfg|Manuf\w*|Fabrication|Ann[ée]e|Year|Prod\w*)\D{0,12}((?:19|20)\d{2})/i)||T.match(/\b(20[0-3]\d|199\d)\b/);if(m)o.annee=m[1];
+ return o}
+function analyseReleve(t){const T=t.replace(/\r/g,''),L=T.split('\n').map(l=>l.trim()).filter(Boolean),out=[];
+ for(const l of L){if(/alarm|alarme|d[ée]faut|fault|warning|alerte|erreur|error|panne|failure|avertissement/i.test(l)){out.push({intitule:'Alarme',valeur:l.replace(/\s{2,}/g,' ')});continue}
+  const re=/(-?\d{1,4}(?:[.,]\d{1,3})?)\s*(kVAr|kVA|kW|Ah|Hz|min|mn|°C|ºC|C°|V|A|%|h)(?![A-Za-z])/g;let m;
+  while((m=re.exec(l))){let u=m[2].replace('mn','min').replace(/ºC|C°/,'°C');const ctx=l.toLowerCase();
+   const ph=(l.match(/\bL\s?([123])\b/i)||[])[1];const ou=/entr|input|\bin\b|bypass|r[ée]seau|mains/.test(ctx)?' entrée':/sort|output|\bout\b|load|charge util/.test(ctx)?' sortie':/batt|dc\b/.test(ctx)?' batterie':'';
+   let it={V:'Tension',A:'Courant',Hz:'Fréquence','°C':'Température',kVA:'Puissance',kW:'Puissance',kVAr:'Puissance réactive',Ah:'Capacité batterie',min:'Autonomie',h:'Autonomie','%':'Charge'}[u]||'Mesure';
+   if(u==='%'&&/thd/i.test(ctx))it=/i\b|curr|cour/i.test(ctx)?'THDi':'THDu';else if(u==='%'&&/batt|capac|soc/i.test(ctx))it='Charge batterie';else if(u==='%'&&/load|charge/i.test(ctx))it='Charge sortie';
+   if(u==='V'||u==='A'||u==='Hz')it+=ou;if(ph&&(u==='V'||u==='A'))it+=' L'+ph+(u==='V'?'-N':'');
+   out.push({intitule:it.trim(),valeur:m[1].replace('.',','),unite:u})}}
+ const vu=new Set();return out.filter(r=>{const k=r.intitule+'|'+r.valeur;if(vu.has(k))return false;vu.add(k);return true}).slice(0,12)}
+async function lirePhoto(id,typ){const x=await get('photos',id);if(!x)throw new Error('photo introuvable');
+ toast('Lecture de la photo… (la première fois : préparation, environ 15 Mo à télécharger avec du réseau)',20000);
+ const t=await ocrTexte(x.blob);x.ocr=t;await put('photos',x);return typ==='plaque'?analysePlaque(t):analyseReleve(t)}
 async function rapportClient(c,jours,format,ids,jpg,complet){
  try{const r=await creerRapport(c,jours,format,ids,complet);if(!r)return;const {file,periode,ps,nOui,nNon,rs}=r;const cf=await conf();
  const fl=[file];if(jpg)ps.forEach((x,k)=>fl.push(new File([x.blob],`Photo_${String(k+1).padStart(2,'0')}_${fname(x.cat)}.jpg`,{type:'image/jpeg'})));
