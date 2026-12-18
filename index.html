@@ -37,13 +37,14 @@ textarea{min-height:90px;resize:vertical}
 .tabs button{flex:1 1 auto;padding:0 4px;min-height:44px;border:0;border-radius:9px;background:var(--pri2);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer}
 @media(max-width:400px){.tabs{gap:4px}.tabs button{font-size:14px}}
 .tabs button.on{background:var(--pri);color:#fff}
+.tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tabs::-webkit-scrollbar{display:none}.tabs button{flex:0 0 auto;white-space:nowrap;padding:0 11px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .ph{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer}
 .ph img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
 .ph div{padding:6px 8px;font-size:13px;line-height:1.3;height:3.9em;overflow:hidden}
 .tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--pri2);color:var(--ink)}
 .st{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;margin-left:4px}.ok1{background:#d9f2e3;color:#14612f}.ko1{background:#fde2e4;color:#8c1020}
-.tag.Anomalie{background:#fde2e4;color:#8c1020}
+.tag.Anomalie{background:#fde2e4;color:#8c1020}.tag.Plaque{background:#fff2cc;color:#7a5a00}
 .list>div{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
 .list>div:first-child{border-top:0}
 button.del{flex:none;min-width:48px;min-height:48px;border:0;border-radius:10px;background:transparent;color:var(--mut);cursor:pointer;display:grid;place-items:center}
@@ -86,13 +87,17 @@ const $=s=>document.querySelector(s), app=$('#app');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const pad=n=>String(n).padStart(2,'0');
+const titreRap=c=>c.type&&!/^chantier$/i.test(c.type)?'Rapport d\'intervention – '+c.type:'Rapport de chantier';
+const JSPDF='https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js';
+const MAIL_DEVIS='acteis@acteis-enr.fr';
+const TYPES=['Chantier','Dépannage','Maintenance préventive','Expertise','Remplacement de pièces','Remplacement batteries','Mise en service','Visite technique','Mesures / analyse réseau','Audit'];
 const dFr=t=>{const d=new Date(t);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()};
 const hFr=t=>{const d=new Date(t);return pad(d.getHours())+'h'+pad(d.getMinutes())};
 const dIso=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const dur=s=>{s=Math.round(s);const h=Math.floor(s/3600);return (h?h+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)};
 const fname=s=>String(s||'sans-nom').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_').slice(0,50);
 function toast(m,ms=2600){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),ms)}
-const CATS=['Avant','Pendant','Après','Anomalie','Matériel','Divers'];
+const CATS=['Avant','Pendant','Après','Anomalie','Matériel','Plaque','Divers'];
 const ST={oui:'Fait',non:'Pas fait'};
 const stBadge=x=>x.statut==='oui'?'<span class="st ok1">✓ Fait</span>':x.statut==='non'?'<span class="st ko1">✗ Pas fait</span>':'';
 const jourFr=t=>new Date(t).toLocaleDateString('fr-FR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'});
@@ -133,12 +138,13 @@ async function render(){const f=V[cur.v]||V.home;scrollTo(0,0);try{await f(cur.p
 
 /* ---------- Partage / envoi ---------- */
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
-async function envoyer(files,titre,texte,mail){
+async function envoyer(files,titre,texte,mail,cc){
  if(navigator.canShare&&navigator.canShare({files})){
+  if(mail||cc){const tx=(mail||'')+(cc?(mail?' ; copie : ':'copie : ')+cc:'');try{await navigator.clipboard.writeText([mail,cc].filter(Boolean).join(', '));toast('Copié : '+tx+' — collez-le dans le mail',8000)}catch(e){toast('Destinataire : '+tx,8000)}}
   try{await navigator.share({files,title:titre,text:texte});return}catch(e){if(e.name==='AbortError')return}
  }
  files.forEach((f,i)=>setTimeout(()=>dl(f,f.name),i*400));
- const m='mailto:'+encodeURIComponent(mail||'')+'?subject='+encodeURIComponent(titre)+'&body='+encodeURIComponent(texte+'\n\n(Pièces jointes : '+files.map(f=>f.name).join(', ')+' — fichiers enregistrés dans Téléchargements)');
+ const m='mailto:'+encodeURIComponent(mail||'')+'?'+(cc?'cc='+encodeURIComponent(cc)+'&':'')+'subject='+encodeURIComponent(titre)+'&body='+encodeURIComponent(texte+'\n\n(Pièces jointes : '+files.map(f=>f.name).join(', ')+' — fichiers enregistrés dans Téléchargements)');
  setTimeout(()=>{location.href=m},files.length*400+300);
  toast('Fichiers enregistrés dans Téléchargements — joignez-les au mail',5000);
 }
@@ -174,14 +180,15 @@ V.home=async()=>{
  await recuperer();
  const cs=(await all('chantiers')).sort((a,b)=>b.maj-a.maj);
  const ph=await all('photos'),re=await all('reunions');
- app.innerHTML=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">Mes chantiers</h2><button class="b" id="imp">Importer</button></div>
- <div class="list" style="margin-top:8px">${cs.map(c=>`<div data-id="${esc(c.id)}"><div class="grow"><b>${esc(c.nom)}</b><div class="mut">${esc(c.client||'')}${c.client?' · ':''}${ph.filter(p=>p.chantierId===c.id).length} photo(s) · ${re.filter(r=>r.chantierId===c.id).length} réunion(s)</div></div><span class="mut">${dFr(c.maj)}</span><button type="button" class="del" data-sup="${esc(c.id)}" aria-label="Supprimer le chantier ${esc(c.nom)}" title="Supprimer">${POUBELLE}</button></div>`).join('')||'<p class="mut">Aucun chantier. Créez-en un avec le bouton en bas.</p>'}</div></div>
+ app.innerHTML=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">Mes chantiers</h2><button class="b" id="olk" title="Interventions programmées dans Outlook">📅 Outlook</button><button class="b" id="imp">Importer</button></div>
+ <div class="list" style="margin-top:8px">${cs.map(c=>`<div data-id="${esc(c.id)}"><div class="grow"><b>${esc(c.nom)}</b><div class="mut">${c.type?'<b>'+esc(c.type)+'</b> · ':''}${esc(c.client||'')}${c.client?' · ':''}${ph.filter(p=>p.chantierId===c.id).length} photo(s) · ${re.filter(r=>r.chantierId===c.id).length} réunion(s)</div></div><span class="mut">${dFr(c.maj)}</span><button type="button" class="del" data-sup="${esc(c.id)}" aria-label="Supprimer le chantier ${esc(c.nom)}" title="Supprimer">${POUBELLE}</button></div>`).join('')||'<p class="mut">Aucun chantier. Créez-en un avec le bouton en bas.</p>'}</div></div>
  <p class="mut">Tout est enregistré sur cet appareil et fonctionne sans réseau. Touchez « OneDrive » en haut et connectez-vous avec votre compte ACTEIS : chantiers, photos et réunions se retrouvent automatiquement sur le PC et le téléphone dès qu'il y a du réseau.</p>
  <div class="fab"><button class="b p" id="nv">+ Nouveau chantier</button></div>`;
  app.querySelectorAll('.list>div[data-id]').forEach(d=>d.onclick=()=>nav('chantier',{id:d.dataset.id,tab:'photos'}));
  app.querySelectorAll('[data-sup]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(await supprChantier(b.dataset.sup))render()});
  $('#nv').onclick=()=>nav('editChantier',{});
  $('#imp').onclick=()=>$('#fImp').click();
+ $('#olk').onclick=()=>nav('outlook',{});
 };
 
 V.editChantier=async p=>{
@@ -189,31 +196,106 @@ V.editChantier=async p=>{
  head(p.id?'Modifier le chantier':'Nouveau chantier',true);
  app.innerHTML=`<form class="card" id="f">
  <label for="nom">Nom du chantier *</label><input id="nom" required value="${esc(c.nom)}" placeholder="Ex. Remplacement batteries onduleur salle B">
+ <label for="typ">Type d'intervention</label><input id="typ" list="typs" value="${esc(c.type||'')}" placeholder="Choisir ou écrire…" autocomplete="off"><datalist id="typs">${TYPES.map(t=>`<option value="${t}">`).join('')}</datalist>
  <label for="cli">Client / site</label><input id="cli" value="${esc(c.client)}">
  <label for="adr">Adresse</label><input id="adr" value="${esc(c.adresse)}">
- <label for="ref">N° d'affaire / commande</label><input id="ref" value="${esc(c.ref)}">
+ <label for="ref">N° d'intervention / d'affaire</label><input id="ref" value="${esc(c.ref)}">
+ <label for="cml">Mail du client pour les rapports</label><input id="cml" type="email" multiple inputmode="email" autocomplete="email" value="${esc(c.mail||'')}" placeholder="ex. technique@client.fr (plusieurs : séparer par une virgule)">
+ <label for="ccm">Mail en copie</label><input id="ccm" type="email" multiple inputmode="email" value="${esc(c.mailCc||'')}" placeholder="ex. responsable@client.fr">
  <div class="row" style="margin-top:16px"><button class="b p grow">Enregistrer</button>${p.id?'<button type="button" class="b sup" id="sup">Supprimer</button>':''}</div></form>`;
  $('#f').onsubmit=async e=>{e.preventDefault();
-  const n={...c,id:c.id||uid(),nom:$('#nom').value.trim(),client:$('#cli').value.trim(),adresse:$('#adr').value.trim(),ref:$('#ref').value.trim(),cree:c.cree||Date.now(),maj:Date.now()};
+  const n={...c,id:c.id||uid(),nom:$('#nom').value.trim(),type:$('#typ').value.trim(),client:$('#cli').value.trim(),adresse:$('#adr').value.trim(),ref:$('#ref').value.trim(),mail:$('#cml').value.trim(),mailCc:$('#ccm').value.trim(),cree:c.cree||Date.now(),maj:Date.now()};
   await put('chantiers',n);p.id?history.back():nav('chantier',{id:n.id,tab:'photos'},true)};
  if(p.id)$('#sup').onclick=async()=>{if(await supprChantier(p.id))history.go(-2)};
 };
 
-let photoChantier=null;
+let photoChantier=null,corrigeDe=null,etiquetteDe=null;
 V.chantier=async p=>{
  const c=await get('chantiers',p.id);if(!c)return nav('home',{},true);
  head(c.nom,true);
  const tab=p.tab||'photos';
- const T=`<div class="tabs">${[['photos','Photos'],['reunions','Réunions'],['docs','Documents'],['envoi','Envoyer']].map(([k,l])=>`<button class="${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>`;
- let h=`<div class="mut" style="margin-bottom:10px">${esc([c.client,c.adresse,c.ref&&('Affaire '+c.ref)].filter(Boolean).join(' · '))} <a href="#" id="ed">modifier</a> · <a href="#" id="supC">supprimer</a></div>`+T;
+ const nReste=(await by('photos','c',c.id)).filter(x=>x.statut==='non').length;
+ const T=`<div class="tabs">${[['photos','Photos'],['reste','À faire'+(nReste?' ('+nReste+')':'')],['machines','Machines'+((c.machines||[]).length?' ('+c.machines.length+')':'')],['client','Client'+(c.signe&&c.signe.sig?' ✓':'')],['reunions','Réunions'],['docs','Docs'],['envoi','Envoyer']].map(([k,l])=>`<button class="${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>`;
+ let h=`<div class="mut" style="margin-bottom:10px">${esc([c.type,c.client,c.adresse,c.ref&&('Affaire '+c.ref),c.mail&&('✉ '+c.mail),c.mailCc&&('copie '+c.mailCc)].filter(Boolean).join(' · '))} <a href="#" id="ed">modifier</a> · <a href="#" id="supC">supprimer</a></div>`+T;
  if(tab==='photos'){
   const ps=(await by('photos','c',c.id)).sort((a,b)=>a.date-b.date);
-  h+=`<div class="grid">${ps.map(x=>`<div class="ph" data-id="${esc(x.id)}"><img alt="" data-k="${esc(x.id)}"><div><span class="tag ${esc(x.cat)}">${esc(x.cat)}</span>${stBadge(x)} ${esc(hFr(x.date))}<br>${esc(x.comment||'— sans commentaire —')}</div></div>`).join('')||'<p class="mut">Aucune photo. Utilisez « Photo » en bas.</p>'}</div>
+  h+=`<div class="grid">${ps.map(x=>`<div class="ph" data-id="${esc(x.id)}"><img alt="" data-k="${esc(x.id)}"><div><span class="tag ${esc(x.cat)}">${esc(x.cat)}</span>${stBadge(x)}<br>${esc(x.comment||'— sans commentaire —')}</div></div>`).join('')||'<p class="mut">Aucune photo. Utilisez « Photo » en bas.</p>'}</div>
   <div style="height:80px"></div><div class="fab"><button class="b" id="gal">Galerie</button><button class="b p" id="cam">Photo</button></div>`;
   app.innerHTML=h;
   for(const x of ps){const i=app.querySelector(`img[data-k="${CSS.escape(x.id)}"]`);i.src=URL.createObjectURL(x.thumb||x.blob)}
   app.querySelectorAll('.ph').forEach((d,i)=>d.onclick=()=>visionneuse(ps,i));
   photoChantier=c.id;$('#cam').onclick=()=>$('#fCam').click();$('#gal').onclick=()=>$('#fGal').click();
+ }else if(tab==='machines'){
+  const ms=c.machines||[];
+  h+=`<p class="mut">Les machines de ce dossier (plaque signalétique). Elles s'échangent avec le rapport de maintenance Excel : « Exporter vers Excel » pour le PC, « Importer » pour reprendre la liste du PC.</p>
+  ${ms.map((m,i)=>`<div class="card" style="padding:10px" data-m="${i}"><div class="row"><b class="grow">${esc(m.repere||'Machine '+(i+1))}</b><button type="button" class="del" data-ms="${i}" aria-label="Supprimer la machine">${POUBELLE}</button></div>
+   <div class="row" style="gap:10px;align-items:center;margin:4px 0 2px">${m.photoId?`<img data-et="${esc(m.photoId)}" alt="Étiquette" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none">`:''}<button type="button" class="b grow" data-etq="${i}" style="min-height:44px">📷 ${m.photoId?'Reprendre l\'étiquette':'Photo de l\'étiquette'}</button></div>
+   ${MCH.map(([k,l,ph])=>`<label>${l}</label><input data-k="${k}" value="${esc(m[k]||'')}" placeholder="${ph}">`).join('')}</div>`).join('')||'<div class="card"><p class="mut" style="margin:0">Aucune machine pour l\'instant.</p></div>'}
+  <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b p grow" id="madd">+ Ajouter une machine</button></div>
+  <div class="row" style="gap:8px;margin-top:8px"><button class="b grow" id="mexp" ${ms.length?'':'disabled'}>Exporter vers Excel</button><button class="b grow" id="mimp">Importer (Excel / CSV)</button></div>
+  <input type="file" id="mfi" accept=".xlsx,.xlsm,.csv,.txt" hidden><div style="height:40px"></div>`;
+  app.innerHTML=h;
+  const maj=async f=>{const y=await get('chantiers',c.id);y.machines=y.machines||[];f(y.machines);y.maj=Date.now();await put('chantiers',y);return y};
+  app.querySelectorAll('[data-m] input').forEach(inp=>inp.onchange=async()=>{const i=+inp.closest('[data-m]').dataset.m;await maj(L=>{L[i]=L[i]||{};L[i][inp.dataset.k]=inp.value.trim()});if(inp.dataset.k==='repere')render()});
+  app.querySelectorAll('[data-ms]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.ms;if(!confirm('Supprimer cette machine ?'))return;await maj(L=>L.splice(i,1));render()});
+  $('#madd').onclick=async()=>{await maj(L=>L.push({id:uid(),repere:'Machine '+(L.length+1)}));render();setTimeout(()=>{const z=app.querySelectorAll('[data-m]');z[z.length-1]?.scrollIntoView({behavior:'smooth'})},100)};
+  for(const m of ms)if(m.photoId){const im=app.querySelector(`img[data-et="${CSS.escape(m.photoId)}"]`);get('photos',m.photoId).then(x=>{if(x&&im){im.src=URL.createObjectURL(x.thumb||x.blob);im.onclick=()=>visionneuse([x],0)}else if(im)im.remove()})}
+  app.querySelectorAll('[data-etq]').forEach(b=>b.onclick=()=>{photoChantier=c.id;etiquetteDe=+b.dataset.etq;$('#fCam').click()});
+  $('#mexp').onclick=()=>machinesExport(c).catch(e=>toast('Export impossible : '+e.message,6000));
+  $('#mimp').onclick=()=>$('#mfi').click();
+  $('#mfi').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const n=await machinesImport(c,f);toast(n+' machine(s) importée(s) ou mises à jour');render()}catch(x){console.error(x);toast('Import impossible : '+x.message,6000)}};
+ }else if(tab==='client'){
+  const k=c.signe||{};const civs=['M.','Mme','Mlle','Dr','Me','Pr'];
+  h+=`<div class="card"><h2>Client présent</h2>
+  <label for="kc">Civilité</label><input id="kc" list="kcs" value="${esc(k.civ||'')}" placeholder="M., Mme, Dr…" autocomplete="off"><datalist id="kcs">${civs.map(x=>`<option value="${x}">`).join('')}</datalist>
+  <div class="row" style="gap:8px"><div class="grow"><label for="kn">Nom</label><input id="kn" value="${esc(k.nom||'')}" autocomplete="family-name"></div><div class="grow"><label for="kp">Prénom</label><input id="kp" value="${esc(k.prenom||'')}" autocomplete="given-name"></div></div>
+  <label for="kf">Fonction (facultatif)</label><input id="kf" value="${esc(k.fonction||'')}" placeholder="ex. responsable technique">
+  <label for="km">Mail</label><input id="km" type="email" inputmode="email" value="${esc(k.mail||c.mail||'')}">
+  <label for="kco">Commentaires du client</label><textarea id="kco" rows="4" placeholder="Remarques, réserves, demandes…">${esc(k.com||'')}</textarea>
+  <label>Signature du client</label>
+  <div style="position:relative;border:2px dashed var(--line);border-radius:10px;background:#fff;touch-action:none"><canvas id="sg" style="width:100%;height:190px;display:block;touch-action:none"></canvas>
+   <span id="sgh" class="mut" style="position:absolute;left:12px;bottom:8px;pointer-events:none">${k.sig?'':'Signez ici avec le doigt'}</span></div>
+  <div class="row" style="margin-top:6px"><button type="button" class="b" id="sgc" style="min-height:40px">Effacer la signature</button><span class="mut grow" style="text-align:right">${k.date?'Signé le '+dFr(k.date)+' à '+hFr(k.date):''}</span></div>
+  <div class="row" style="margin-top:12px;gap:8px"><button class="b grow" id="ksv">Enregistrer</button><button class="b p grow" id="kenv">📩 Enregistrer et envoyer</button></div></div>`;
+  app.innerHTML=h;
+  const cv=$('#sg'),ctx=cv.getContext('2d');let vide=!k.sig,modif=false;
+  const taille=()=>{const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;const old=(vide||!modif)?null:cv.toDataURL();cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#111';
+   const src=old||k.sig;if(src){const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,r.width,r.height);im.src=src}};
+  taille();
+  let tr=null;const pt=e=>{const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+  cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);tr=pt(e);ctx.beginPath();ctx.arc(tr[0],tr[1],1.1,0,7);ctx.fill();vide=false;modif=true;$('#sgh').textContent=''};
+  cv.onpointermove=e=>{if(!tr)return;const q=pt(e);ctx.beginPath();ctx.moveTo(...tr);ctx.lineTo(...q);ctx.stroke();tr=q};
+  cv.onpointerup=cv.onpointercancel=()=>{tr=null};
+  $('#sgc').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);vide=true;modif=true;$('#sgh').textContent='Signez ici avec le doigt'};
+  const lire=()=>({civ:$('#kc').value.trim(),nom:$('#kn').value.trim(),prenom:$('#kp').value.trim(),fonction:$('#kf').value.trim(),mail:$('#km').value.trim(),com:$('#kco').value.trim(),
+   sig:vide?'':(modif?(()=>{const o=document.createElement('canvas');o.width=600;o.height=Math.round(600*cv.height/cv.width);const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,o.height);g.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.85)})():k.sig),
+   date:vide?0:(modif?Date.now():k.date)});
+  const sauve=async()=>{const y=await get('chantiers',c.id);y.signe=lire();y.maj=Date.now();await put('chantiers',y);return y};
+  $('#ksv').onclick=async()=>{await sauve();toast('Enregistré');render()};
+  $('#kenv').onclick=async()=>{try{const y=await sauve();if(!y.signe.nom)return toast('Indiquez au moins le nom du client');if(!y.signe.sig&&!confirm('Le client n\'a pas signé. Envoyer quand même ?'))return;
+   const f=await ficheClient(y);await put('docs',{id:uid(),chantierId:y.id,nom:f.name,blob:f,date:Date.now(),auto:1});const cf=await conf();const kk=y.signe;
+   const qui=[kk.civ,kk.prenom,kk.nom].filter(Boolean).join(' ');
+   await envoyer([f],`${titreRap(y).replace('Rapport','Bon')} – ${y.nom}${y.client?' – '+y.client:''} – ${dFr(kk.date||Date.now())}`,`Bonjour ${[kk.civ,kk.nom].filter(Boolean).join(' ')||''},\n\nVeuillez trouver ci-joint le bon d'intervention « ${y.nom} »${y.ref?' (n° '+y.ref+')':''}${kk.sig?' signé':''} le ${dFr(kk.date||Date.now())}${kk.com?', avec vos commentaires':''}.\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,kk.mail||y.mail||cf.mailRapport,y.mailCc);render()}
+   catch(e){console.error(e);toast('Envoi impossible : '+e.message,6000)}};
+ }else if(tab==='reste'){
+  const all=await by('photos','c',c.id);
+  const ko=all.filter(x=>x.statut==='non').sort((a,b)=>a.date-b.date);
+  const ok=all.filter(x=>x.statut==='oui'&&x.faitLe).sort((a,b)=>b.faitLe-a.faitLe).slice(0,20);
+  const jours=[...new Set(ko.map(x=>dIso(x.date)))];
+  const carte=(x,corr)=>`<div class="card" style="display:flex;gap:10px;align-items:flex-start;padding:10px"><img data-k="${esc(x.id)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:8px;flex:none;cursor:pointer">
+   <div class="grow" style="min-width:0"><div>${stBadge(x)} <span class="tag ${esc(x.cat)}">${esc(x.cat)}</span></div><div style="margin:4px 0">${esc(x.comment||'— sans commentaire —')}</div>
+   <div class="mut">${corr?'Corrigé le '+dFr(x.faitLe)+' · relevé le '+dFr(x.date):'Relevé le '+dFr(x.date)}</div>
+   <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">${corr?`<button type="button" class="b" data-ann="${esc(x.id)}" style="min-height:38px">Annuler</button>`:`<button type="button" class="b p" data-fait="${esc(x.id)}" style="min-height:38px">✓ Fait</button><button type="button" class="b" data-cor="${esc(x.id)}" style="min-height:38px">📷 Photo de la correction</button><button type="button" class="b" data-mod="${esc(x.id)}" style="min-height:38px">Modifier</button>`}</div></div></div>`;
+  h+=`<p class="mut">Tout ce qui a été marqué « Pas fait », toutes visites confondues. Quand c'est réglé, touchez « Fait », ou prenez une photo de la correction : la ligne passe alors en « Fait » toute seule.</p>`;
+  h+=ko.length?jours.map(d=>`<h3 style="margin:14px 0 6px;color:var(--pri)">Visite du ${esc(jourFr(ko.find(x=>dIso(x.date)===d).date))}</h3>`+ko.filter(x=>dIso(x.date)===d).map(x=>carte(x)).join('')).join(''):'<div class="card"><p class="ok" style="margin:0"><b>✓ Rien en attente</b> : tout ce qui était « Pas fait » a été réglé.</p></div>';
+  if(ok.length)h+=`<h3 style="margin:18px 0 6px">Corrigé récemment</h3>`+ok.map(x=>carte(x,1)).join('');
+  app.innerHTML=h;
+  for(const x of [...ko,...ok]){const i=app.querySelector(`img[data-k="${CSS.escape(x.id)}"]`);i.src=URL.createObjectURL(x.thumb||x.blob);i.onclick=()=>visionneuse([x],0)}
+  const marque=async(id,v)=>{const x=await get('photos',id);if(!x)return;x.statut=v?'oui':'non';if(v)x.faitLe=Date.now();else delete x.faitLe;await put('photos',x);c.maj=Date.now();await put('chantiers',c);render()};
+  app.querySelectorAll('[data-fait]').forEach(b=>b.onclick=()=>marque(b.dataset.fait,1));
+  app.querySelectorAll('[data-ann]').forEach(b=>b.onclick=()=>marque(b.dataset.ann,0));
+  app.querySelectorAll('[data-mod]').forEach(b=>b.onclick=()=>nav('photo',{id:b.dataset.mod}));
+  app.querySelectorAll('[data-cor]').forEach(b=>b.onclick=()=>{photoChantier=c.id;corrigeDe=b.dataset.cor;$('#fCam').click()});
  }else if(tab==='reunions'){
   const rs=(await by('reunions','c',c.id)).sort((a,b)=>b.date-a.date);
   h+=`<div class="card"><div class="list">${rs.map(r=>`<div data-id="${esc(r.id)}"><div class="grow"><b>${esc(r.titre)}</b><div class="mut">${dFr(r.date)} ${hFr(r.date)} · ${r.audio?'enregistrée ('+dur(r.duree||0)+')':r.etat==='rec'?'enregistrement…':'pas encore enregistrée'}</div></div></div>`).join('')||'<p class="mut">Aucune réunion.</p>'}</div></div>
@@ -231,7 +313,7 @@ V.chantier=async p=>{
   <div class="card"><h2>Envoyer par mail</h2>
   <p class="mut">Un seul mail avec les documents cochés ci-dessus, plus, si vous voulez, le rapport photos du jour choisi.</p>
   ${jours.length?`<label for="mj">Rapport photos à joindre en plus</label><select id="mj"><option value="">Aucun</option>${jours.map(d=>{const [y,m,j]=d.split('-');return `<option value="${d}">${j}/${m}/${y}</option>`}).join('')}<option value="tous">Tous les jours</option></select>
-  <div class="row" style="margin:8px 0"><label class="chk" style="margin:0;color:inherit"><input type="checkbox" id="mw" checked> Word</label><label class="chk" style="margin:0;color:inherit"><input type="checkbox" id="mx"> Excel</label></div>`:''}
+  <div class="row" style="margin:8px 0"><label class="chk" style="margin:0;color:inherit"><input type="checkbox" id="mw" checked> Word</label><label class="chk" style="margin:0;color:inherit"><input type="checkbox" id="mx"> Excel</label><label class="chk" style="margin:0;color:inherit"><input type="checkbox" id="mpdf"> PDF</label></div>`:''}
   <button class="b p w" id="dm">Envoyer par mail</button></div>`;
   app.innerHTML=h;
   $('#adoc').onclick=()=>{docChantier=c.id;$('#fDoc').click()};
@@ -242,25 +324,31 @@ V.chantier=async p=>{
    for(const id of ids){const d=await get('docs',id);if(d)files.push(new File([d.blob],d.nom,{type:d.blob.type||'application/octet-stream'}))}
    const j=$('#mj')&&$('#mj').value;let info='';
    if(j){const js=j==='tous'?jours:[j];
-    for(const f of [$('#mw').checked&&'word',$('#mx').checked&&'excel'].filter(Boolean)){const r=await creerRapport(c,js,f);if(r){files.push(r.file);info=` pour la période du ${r.periode} (${r.ps.length} photo(s), ${r.nOui} fait, ${r.nNon} pas fait)`}}}
+    for(const f of [$('#mw').checked&&'word',$('#mx').checked&&'excel',$('#mpdf').checked&&'pdf'].filter(Boolean)){const r=await creerRapport(c,js,f);if(r){files.push(r.file);info=` pour la période du ${r.periode} (${r.ps.length} photo(s), ${r.nOui} fait, ${r.nNon} pas fait)`}}}
    if(!files.length)return toast('Cochez au moins un document ou choisissez un rapport');
    const tot=files.reduce((a,f)=>a+f.size,0);if(tot>20e6)toast('Mail de '+Math.round(tot/1e6)+' Mo : il risque d\'être refusé (limite ~20 Mo)',5000);
    const cf=await conf();
-   await envoyer(files,`Chantier ${c.nom} – documents`,`Bonjour,\n\nVeuillez trouver ci-joint les documents du chantier « ${c.nom} »${c.client?' ('+c.client+')':''}${info} :\n${files.map(f=>'- '+f.name).join('\n')}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,cf.mailRapport)}catch(e){console.error(e);toast('Envoi impossible : '+e.message,6000)}};
+   await envoyer(files,`Chantier ${c.nom} – documents`,`Bonjour,\n\nVeuillez trouver ci-joint les documents du chantier « ${c.nom} »${c.client?' ('+c.client+')':''}${info} :\n${files.map(f=>'- '+f.name).join('\n')}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,c.mail||cf.mailRapport,c.mailCc)}catch(e){console.error(e);toast('Envoi impossible : '+e.message,6000)}};
  }else{
   const ps=await by('photos','c',c.id);const auj=ps.filter(x=>dIso(x.date)===dIso(Date.now())).length;
   const jours={};for(const x of ps){const d=dIso(x.date);(jours[d]=jours[d]||{t:x.date,n:0,o:0,k:0}).n++;if(x.statut==='oui')jours[d].o++;if(x.statut==='non')jours[d].k++}
   const js=Object.entries(jours).sort((a,b)=>b[0].localeCompare(a[0]));
-  h+=`<div class="card"><h2>Rapport client Word ou Excel</h2>
-  <p class="mut">Choisissez les jours à mettre dans le rapport. Chaque photo y figure avec sa date, sa catégorie, son commentaire et « Fait » ou « Pas fait ».</p>
+  h+=`<div class="card"><h2>Rapport client Word, Excel ou PDF</h2>
+  <p class="mut">Choisissez les jours, puis si besoin les photos à mettre dans le rapport. Chaque photo retenue y figure avec sa date, sa catégorie, son commentaire et « Fait » ou « Pas fait ».</p>
   ${js.length?`<div class="row" style="margin-bottom:4px"><button type="button" class="b" id="jt" style="min-height:40px">Tout cocher</button><button type="button" class="b" id="jr" style="min-height:40px">Tout décocher</button></div>
   ${js.map(([d,j],i)=>`<div class="chk"><input type="checkbox" class="jx" value="${d}" id="j${i}" ${i===0?'checked':''}><label for="j${i}" style="margin:0;color:inherit"><b>${esc(jourFr(j.t))}</b> <span class="mut">— ${j.n} photo(s) · ${j.o} fait · ${j.k} pas fait</span></label></div>`).join('')}
-  <div class="row" style="margin-top:10px"><button class="b p grow" id="xw">Rapport Word</button><button class="b p grow" id="xx">Rapport Excel</button></div>`:'<p class="mut">Aucune photo pour l\'instant.</p>'}</div>
+  <button type="button" class="b w" id="selB" style="margin-top:10px">📷 Choisir les photos du rapport</button><div id="selP"></div>
+  <div class="row" style="margin-top:10px"><button class="b p grow" id="xw">Rapport Word</button><button class="b p grow" id="xx">Rapport Excel</button><button class="b p grow" id="xp">Rapport PDF</button></div>`:'<p class="mut">Aucune photo pour l\'instant.</p>'}</div>
+  <div class="card"><h2>Demande de devis de régularisation</h2>
+  <p class="mut">Envoie un mail à ${esc(MAIL_DEVIS)} avec les informations du dossier.</p>
+  <label for="dvT">Ce qu'il faut chiffrer (facultatif)</label><textarea id="dvT" rows="3" placeholder="Ex. 2 batteries remplacées, 3 h de main-d'œuvre en plus…"></textarea>
+  <div class="chk"><input type="checkbox" id="dvP" ${js.length?'':'disabled'}><label for="dvP" style="margin:0;color:inherit">Joindre le rapport PDF des jours cochés</label></div>
+  <button class="b p w" id="dvB">📩 Demander un devis de régularisation</button></div>
   <div class="card"><h2>Rapport photos par mail</h2>
-  <p class="mut">Un rapport (fichier qui s'ouvre sur tout PC ou téléphone) avec chaque photo, sa catégorie, l'heure et le commentaire.</p>
+  <p class="mut">Un rapport (fichier qui s'ouvre sur tout PC ou téléphone) avec chaque photo, sa catégorie, la date et le commentaire. Seules les photos cochées pour le rapport y figurent.</p>
   <div class="chk"><input type="checkbox" id="aj"><label for="aj" style="margin:0;color:inherit">Seulement les photos d'aujourd'hui (${auj})</label></div>
   <div class="chk"><input type="checkbox" id="jp"><label for="jp" style="margin:0;color:inherit">Joindre aussi les photos en JPG</label></div>
-  <button class="b p w" id="rap" ${ps.length?'':'disabled'}>Envoyer le rapport (${ps.length} photo(s))</button></div>
+  <button class="b p w" id="rap" ${ps.length?'':'disabled'}>Envoyer le rapport (${ps.filter(x=>x.rapport!==false).length} photo(s))</button></div>
   <div class="card"><h2>Transférer vers le PC (ou un autre téléphone)</h2>
   <p class="mut">Crée un seul fichier avec tout le chantier : photos, commentaires, réunions et enregistrements. Envoyez-le par mail ou OneDrive, puis sur l'autre appareil : accueil → « Importer ».</p>
   <button class="b w" id="exp">Transférer le chantier complet</button></div>`;
@@ -268,8 +356,26 @@ V.chantier=async p=>{
   $('#rap').onclick=()=>rapport(c,$('#aj').checked,$('#jp').checked);
   if(js.length){const jx=()=>[...app.querySelectorAll('.jx:checked')].map(e=>e.value);
    $('#jt').onclick=()=>app.querySelectorAll('.jx').forEach(e=>e.checked=true);$('#jr').onclick=()=>app.querySelectorAll('.jx').forEach(e=>e.checked=false);
-   $('#xw').onclick=()=>rapportClient(c,jx(),'word');$('#xx').onclick=()=>rapportClient(c,jx(),'excel')}
+   const selAff=async()=>{const P=$('#selP');const jj=jx();const l=(await by('photos','c',c.id)).filter(x=>jj.includes(dIso(x.date))).sort((a,b)=>a.date-b.date);
+    if(!jj.length){P.innerHTML='<p class="mut">Cochez d\'abord au moins un jour.</p>';return}
+    const n=l.filter(x=>x.rapport!==false).length;
+    P.innerHTML=`<p class="mut" style="margin:8px 0 4px"><b id="selN">${n}</b> photo(s) sur ${l.length} retenue(s). Touchez une photo pour la retirer ou la remettre.</p><div class="row" style="margin-bottom:6px"><button type="button" class="b" id="sT" style="min-height:40px">Toutes</button><button type="button" class="b" id="sA" style="min-height:40px">Aucune</button></div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px">${l.map(x=>`<label style="position:relative;margin:0;cursor:pointer"><img data-u="${esc(x.id)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block"><input type="checkbox" class="px" value="${esc(x.id)}" ${x.rapport!==false?'checked':''} style="position:absolute;top:4px;left:4px;width:24px;height:24px"><span style="position:absolute;bottom:3px;left:4px;font-size:11px;background:#fffd;padding:0 4px;border-radius:4px">${dFr(x.date).slice(0,5)}</span></label>`).join('')}</div>`;
+    for(const x of l){const im=P.querySelector(`img[data-u="${CSS.escape(x.id)}"]`);const u=URL.createObjectURL(x.blob);im.src=u;im.onload=()=>URL.revokeObjectURL(u);im.style.opacity=x.rapport===false?.35:1}
+    const maj1=async(id,v)=>{const x=await get('photos',id);if(!x)return;x.rapport=v;await put('photos',x);const im=P.querySelector(`img[data-u="${CSS.escape(id)}"]`);if(im)im.style.opacity=v?1:.35;$('#selN').textContent=P.querySelectorAll('.px:checked').length};
+    P.querySelectorAll('.px').forEach(e=>e.onchange=()=>maj1(e.value,e.checked));
+    $('#sT').onclick=async()=>{for(const e of P.querySelectorAll('.px')){e.checked=true;await maj1(e.value,true)}};$('#sA').onclick=async()=>{for(const e of P.querySelectorAll('.px')){e.checked=false;await maj1(e.value,false)}}};
+   $('#selB').onclick=()=>{const P=$('#selP');if(P.innerHTML){P.innerHTML='';return}selAff()};
+   app.querySelectorAll('.jx').forEach(e=>e.addEventListener('change',()=>{if($('#selP').innerHTML)selAff()}));
+   $('#xw').onclick=()=>rapportClient(c,jx(),'word');$('#xx').onclick=()=>rapportClient(c,jx(),'excel');$('#xp').onclick=()=>rapportClient(c,jx(),'pdf')}
   $('#exp').onclick=()=>exporter(c);
+  $('#dvB').onclick=async()=>{try{const cf=await conf();
+   const jc=[...app.querySelectorAll('.jx:checked')].map(e=>e.value).sort();const fr=d=>{const [y,m,j]=d.split('-');return j+'/'+m+'/'+y};
+   const dInt=jc.length?(jc.length===1?fr(jc[0]):fr(jc[0])+' au '+fr(jc[jc.length-1])):dFr(Date.now());
+   const sujet=`Demande de devis de régularisation – ${[c.client,c.nom,c.type,dInt].filter(Boolean).join(' – ')}`;
+   const corps=`Bonjour,\n\nMerci de faire un devis de régularisation pour l'intervention suivante :\n\n${[['Client',c.client],['Chantier',c.nom],['Date d\'intervention',dInt],['Type d\'intervention',c.type],['Adresse',c.adresse],['N° d\'affaire / commande',c.ref],['Technicien',cf.tech]].filter(r=>r[1]).map(([k,v])=>'- '+k+' : '+v).join('\n')}${$('#dvT').value.trim()?'\n\nÀ chiffrer :\n'+$('#dvT').value.trim():''}\n\nCordialement,\n${cf.tech||''}`;
+   if($('#dvP').checked){const jj=[...app.querySelectorAll('.jx:checked')].map(e=>e.value);if(!jj.length)return toast('Cochez au moins un jour pour le rapport PDF');
+    const r=await creerRapport(c,jj,'pdf');if(!r)return;toast('Destinataire à choisir : '+MAIL_DEVIS,6000);await envoyer([r.file],sujet,corps,MAIL_DEVIS)}
+   else location.href='mailto:'+MAIL_DEVIS+'?subject='+encodeURIComponent(sujet)+'&body='+encodeURIComponent(corps)}catch(e){console.error(e);toast('Mail impossible : '+e.message,6000)}};
  }
  $('#supC').onclick=async e=>{e.preventDefault();if(await supprChantier(c.id))history.back()};
  $('#ed').onclick=e=>{e.preventDefault();nav('editChantier',{id:c.id})};
@@ -288,18 +394,20 @@ async function ajoutPhotos(files){
  let last;
  for(const f of files){
   const x={id:uid(),chantierId:photoChantier,blob:await reduire(f,1800),thumb:await reduire(f,400),date:f.lastModified&&files.length>1?f.lastModified:Date.now(),cat:'Pendant',comment:''};
+  if(etiquetteDe!=null){const y=await get('chantiers',photoChantier);const m=(y.machines||[])[etiquetteDe];if(m){x.cat='Plaque';x.comment='Étiquette machine – '+(m.repere||'')+(m.serie?' – n° '+m.serie:'');m.photoId=x.id;y.maj=Date.now();await put('chantiers',y)}}
+  if(corrigeDe){const o=await get('photos',corrigeDe);if(o){Object.assign(x,{cat:'Après',statut:'oui',comment:'Correction : '+(o.comment||'point relevé le '+dFr(o.date)),corrige:o.id});o.statut='oui';o.faitLe=Date.now();o.corrigePar=x.id;await put('photos',o)}corrigeDe=null}
   await put('photos',x);last=x.id;
   if(navigator.geolocation)navigator.geolocation.getCurrentPosition(async g=>{const y=await get('photos',x.id);if(y){y.gps=[+g.coords.latitude.toFixed(6),+g.coords.longitude.toFixed(6)];await put('photos',y)}},()=>{},{timeout:15000,maximumAge:60000});
  }
  const c=await get('chantiers',photoChantier);c.maj=Date.now();await put('chantiers',c);
- files.length===1?nav('photo',{id:last,neuve:1}):render();
+ if(etiquetteDe!=null){etiquetteDe=null;toast('Étiquette enregistrée');render()}else files.length===1?nav('photo',{id:last,neuve:1}):render();
 }
-$('#fCam').onchange=e=>{ajoutPhotos([...e.target.files]);e.target.value=''};
+$('#fCam').onchange=e=>{ajoutPhotos([...e.target.files]);e.target.value=''};$('#fCam').addEventListener('cancel',()=>{corrigeDe=null;etiquetteDe=null});
 $('#fGal').onchange=e=>{ajoutPhotos([...e.target.files]);e.target.value=''};
 
 V.photo=async p=>{
  const x=await get('photos',p.id);if(!x)return history.back();
- head('Photo · '+dFr(x.date)+' '+hFr(x.date),true);
+ head('Photo · '+dFr(x.date),true);
  app.innerHTML=`<div class="card"><img class="full" id="im" alt="Photo du chantier">
  <label>Catégorie</label><div class="row" id="cats">${CATS.map(k=>`<button type="button" class="b ${k===x.cat?'p':''}" data-c="${k}" style="min-height:40px;padding:0 12px">${k}</button>`).join('')}</div>
  <label>Travail</label><div class="row" id="sts"><button type="button" class="b grow" data-s="oui">✓ Fait</button><button type="button" class="b grow" data-s="non">✗ Pas fait</button><button type="button" class="b" data-s="">Non précisé</button></div>
@@ -328,7 +436,7 @@ function visionneuse(ps,i,seule){
  const appl=()=>{const w=img.offsetWidth,h=img.offsetHeight;img.style.transform=`translate(${-w/2+tx}px,${-h/2+ty}px) scale(${sc})`;img.style.transformOrigin=`${w/2}px ${h/2}px`};
  const borne=()=>{sc=Math.min(6,Math.max(1,sc));if(sc===1){tx=0;ty=0}else{const w=img.offsetWidth*sc,h=img.offsetHeight*sc,lx=Math.max(0,(w-zone.clientWidth)/2),ly=Math.max(0,(h-zone.clientHeight)/2);tx=Math.max(-lx,Math.min(lx,tx));ty=Math.max(-ly,Math.min(ly,ty))}};
  function montre(){const x=ps[k];if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(x.blob);sc=1;tx=0;ty=0;img.onload=appl;img.src=url;
-  v.querySelector('#vwn').textContent=(ps.length>1?`${k+1} / ${ps.length} · `:'')+x.cat+' · '+dFr(x.date)+' '+hFr(x.date);
+  v.querySelector('#vwn').textContent=(ps.length>1?`${k+1} / ${ps.length} · `:'')+x.cat+' · '+dFr(x.date);
   v.querySelector('#vwc').textContent=(x.statut?ST[x.statut]+' — ':'')+(x.comment||'sans commentaire');
   v.querySelector('#vwf').style.background=x.statut==='oui'?'#1b8a4a':'';v.querySelector('#vwk').style.background=x.statut==='non'?'#c8102e':''}
  const marque=async s=>{const x=ps[k],y=await get('photos',x.id);if(!y)return;y.statut=y.statut===s?'':s;await put('photos',y);x.statut=y.statut;montre();rafraichir=1};let rafraichir=0;
@@ -358,19 +466,19 @@ function visionneuse(ps,i,seule){
 /* Rapport photos HTML autonome */
 async function rapport(c,aujourdhui,jpg){
  const cf=await conf();
- let ps=(await by('photos','c',c.id)).sort((a,b)=>a.date-b.date);
+ let ps=(await by('photos','c',c.id)).filter(x=>x.rapport!==false).sort((a,b)=>a.date-b.date);
  if(aujourdhui)ps=ps.filter(x=>dIso(x.date)===dIso(Date.now()));
  if(!ps.length)return toast('Aucune photo à envoyer');
  toast('Préparation du rapport…',1500);
  let fig='';let i=0;
- for(const x of ps){i++;fig+=`<figure><img src="${await b64(x.blob)}" alt="Photo ${i}"><figcaption><b>Photo ${i}</b> · <span class="t">${esc(x.cat)}</span>${x.statut?` · <b style="color:${x.statut==='oui'?'#14612f':'#c8102e'}">${ST[x.statut]}</b>`:''} · ${dFr(x.date)} ${hFr(x.date)}${x.gps?` · <a href="https://maps.google.com/?q=${x.gps.join(',')}">position GPS</a>`:''}<p>${esc(x.comment||'—')}</p></figcaption></figure>`}
+ for(const x of ps){i++;fig+=`<figure><img src="${await b64(x.blob)}" alt="Photo ${i}"><figcaption><b>Photo ${i}</b> · <span class="t">${esc(x.cat)}</span>${x.statut?` · <b style="color:${x.statut==='oui'?'#14612f':'#c8102e'}">${ST[x.statut]}</b>`:''} · ${dFr(x.date)}${x.gps?` · <a href="https://maps.google.com/?q=${x.gps.join(',')}">position GPS</a>`:''}<p>${esc(x.comment||'—')}</p></figcaption></figure>`}
  const titre=`Rapport photos – ${c.nom} – ${dFr(Date.now())}`;
  let logo='';try{logo=await b64(await (await fetch('logo.png')).blob())}catch(e){}
- const html=`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titre)}</title><style>body{font:15px/1.5 Segoe UI,Arial,sans-serif;color:#14161a;max-width:900px;margin:0 auto;padding:20px}header{border-bottom:4px solid #0b5d63;padding-bottom:10px;margin-bottom:16px}h1{color:#0b5d63;font-size:24px;margin:0 0 6px}table{border-collapse:collapse}td{padding:3px 14px 3px 0;vertical-align:top}figure{margin:0 0 22px;page-break-inside:avoid;border:1px solid #dde3e3;border-radius:8px;overflow:hidden}figure img{width:100%;display:block}figcaption{padding:10px 12px}figcaption p{margin:6px 0 0}.t{background:#e3f1f1;padding:1px 8px;border-radius:10px;font-weight:600}footer{color:#5b6670;font-size:12px;margin-top:20px}</style></head><body><header>${logo?`<img src="${logo}" alt="ACTEIS" style="height:60px;float:right">`:''}<div style="font-weight:700;color:#0b5d63">ACTEIS ENR</div><h1>Rapport photos de chantier</h1><table><tr><td>Chantier</td><td><b>${esc(c.nom)}</b></td></tr>${c.client?`<tr><td>Client / site</td><td>${esc(c.client)}</td></tr>`:''}${c.adresse?`<tr><td>Adresse</td><td>${esc(c.adresse)}</td></tr>`:''}${c.ref?`<tr><td>Affaire</td><td>${esc(c.ref)}</td></tr>`:''}<tr><td>Date du rapport</td><td>${dFr(Date.now())}</td></tr>${cf.tech?`<tr><td>Technicien</td><td>${esc(cf.tech)}</td></tr>`:''}<tr><td>Photos</td><td>${ps.length}</td></tr></table></header>${fig}<footer>ACTEIS ENR – Plan-de-Cuques · rapport généré par ACTEIS Chantier</footer></body></html>`;
+ const html=`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titre)}</title><style>body{font:15px/1.5 Segoe UI,Arial,sans-serif;color:#14161a;max-width:900px;margin:0 auto;padding:20px}header{border-bottom:4px solid #0b5d63;padding-bottom:10px;margin-bottom:16px}h1{color:#0b5d63;font-size:24px;margin:0 0 6px}table{border-collapse:collapse}td{padding:3px 14px 3px 0;vertical-align:top}figure{margin:0 0 22px;page-break-inside:avoid;border:1px solid #dde3e3;border-radius:8px;overflow:hidden}figure img{width:100%;display:block}figcaption{padding:10px 12px}figcaption p{margin:6px 0 0}.t{background:#e3f1f1;padding:1px 8px;border-radius:10px;font-weight:600}footer{color:#5b6670;font-size:12px;margin-top:20px}</style></head><body><header>${logo?`<img src="${logo}" alt="ACTEIS" style="height:60px;float:right">`:''}<div style="font-weight:700;color:#0b5d63">ACTEIS ENR</div><h1>Rapport photos de chantier</h1><table><tr><td>Chantier</td><td><b>${esc(c.nom)}</b></td></tr>${c.type?`<tr><td>Type d'intervention</td><td>${esc(c.type)}</td></tr>`:''}${c.client?`<tr><td>Client / site</td><td>${esc(c.client)}</td></tr>`:''}${c.adresse?`<tr><td>Adresse</td><td>${esc(c.adresse)}</td></tr>`:''}${c.ref?`<tr><td>Affaire</td><td>${esc(c.ref)}</td></tr>`:''}<tr><td>Date du rapport</td><td>${dFr(Date.now())}</td></tr>${cf.tech?`<tr><td>Technicien</td><td>${esc(cf.tech)}</td></tr>`:''}<tr><td>Photos</td><td>${ps.length}</td></tr></table></header>${fig}<footer>ACTEIS ENR – Plan-de-Cuques · rapport généré par ACTEIS Chantier</footer></body></html>`;
  const files=[new File([html],`Rapport_${fname(c.nom)}_${dIso(Date.now())}.html`,{type:'text/html'})];
  if(jpg)ps.forEach((x,k)=>files.push(new File([x.blob],`${fname(c.nom)}_${pad(k+1)}_${fname(x.cat)}.jpg`,{type:'image/jpeg'})));
- const texte=`Bonjour,\n\nVeuillez trouver ci-joint le rapport photos du chantier « ${c.nom} »${c.client?' ('+c.client+')':''} du ${dFr(Date.now())} : ${ps.length} photo(s).\n\n${ps.map((x,k)=>`Photo ${k+1} – ${x.cat}${x.statut?' – '+ST[x.statut]:''} – ${hFr(x.date)} : ${x.comment||'—'}`).join('\n')}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`;
- await envoyer(files,titre,texte,cf.mailRapport);
+ const texte=`Bonjour,\n\nVeuillez trouver ci-joint le rapport photos du chantier « ${c.nom} »${c.client?' ('+c.client+')':''} du ${dFr(Date.now())} : ${ps.length} photo(s).\n\n${ps.map((x,k)=>`Photo ${k+1} – ${x.cat}${x.statut?' – '+ST[x.statut]:''} – ${dFr(x.date)} : ${x.comment||'—'}`).join('\n')}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`;
+ await envoyer(files,titre,texte,c.mail||cf.mailRapport,c.mailCc);
 }
 
 /* Rapport client Word / Excel */
@@ -378,24 +486,28 @@ async function imgInfo(blob,max){const b=await reduire(blob,max);const bm=await 
 async function creerRapport(c,jours,format){
  if(!jours.length)return toast('Cochez au moins un jour');
  const cf=await conf();
- const ps=(await by('photos','c',c.id)).filter(x=>jours.includes(dIso(x.date))).sort((a,b)=>a.date-b.date);
- if(!ps.length)return toast('Aucune photo ces jours-là');
+ const ps=(await by('photos','c',c.id)).filter(x=>jours.includes(dIso(x.date))&&x.rapport!==false).sort((a,b)=>a.date-b.date);
+ const rs=(await by('reunions','c',c.id)).filter(x=>jours.includes(dIso(x.date))).sort((a,b)=>a.date-b.date);
+ if(!ps.length&&!rs.length)return toast('Ni photo ni réunion ces jours-là');
+ const reuLignes=r=>{const L=[['Date',dFr(r.date)+' '+hFr(r.date)+(r.duree?' – durée '+dur(r.duree):'')],['Lieu',r.lieu],['Meneur',r.meneur],['Participants',(r.participants||[]).join(', ')],['Ordre du jour',r.ordre],['Notes',r.notes]].filter(x=>x[1]);return L};
+ const reuAnnot=r=>(r.marqueurs||[]).filter(m=>m.note||m.t!=null).map(m=>`[${dur(m.t||0)}] ${m.note||'(repère sans texte)'}`);
+ const reuTexte=r=>(r.texte||[]).map(l=>`[${dur(l.t)}] ${nomVoix(r,l.v)} : ${l.x}`);
  const nOui=ps.filter(x=>x.statut==='oui').length,nNon=ps.filter(x=>x.statut==='non').length,nNp=ps.length-nOui-nNon;
  const per=jours.slice().sort().map(d=>{const [y,m,j]=d.split('-');return j+'/'+m+'/'+y});
  const periode=per.length===1?per[0]:per[0]+' au '+per[per.length-1]+(per.length>2?' ('+per.length+' jours)':'');
  let logo=null;try{const lb=await (await fetch('logo.png')).blob();const bm=await createImageBitmap(lb);logo={buf:await lb.arrayBuffer(),w:bm.width,h:bm.height}}catch(e){}
  const base=`Rapport_${fname(c.nom)}_${jours.slice().sort()[0]}${jours.length>1?'_'+jours.length+'j':''}`;
- toast('Préparation du rapport '+(format==='word'?'Word':'Excel')+'…',4000);
+ toast('Préparation du rapport '+({word:'Word',excel:'Excel',pdf:'PDF'}[format])+'…',4000);
  let file;
  if(format==='word'){await charge('docx.min.js','docx');const D=docx;
   const cel=(ch,w,fill)=>new D.TableCell({children:ch,width:{size:w,type:D.WidthType.PERCENTAGE},shading:fill?{type:D.ShadingType.CLEAR,fill,color:'auto'}:undefined,margins:{top:80,bottom:80,left:100,right:100}});
   const P=(t,o={})=>new D.Paragraph({children:[new D.TextRun({text:t,...o})],spacing:{after:60}});
   const enfants=[];
   if(logo)enfants.push(new D.Paragraph({alignment:D.AlignmentType.RIGHT,children:[new D.ImageRun({type:'png',data:logo.buf,transformation:{width:150,height:Math.round(150*logo.h/logo.w)}})]}));
-  enfants.push(new D.Paragraph({heading:D.HeadingLevel.TITLE,children:[new D.TextRun({text:'Rapport de chantier',color:'0B5D63',bold:true})]}));
-  const infos=[['Chantier',c.nom],['Client / site',c.client],['Adresse',c.adresse],['N° d\'affaire',c.ref],['Période',periode],['Technicien',cf.tech],['Édité le',dFr(Date.now())]].filter(r=>r[1]);
+  enfants.push(new D.Paragraph({heading:D.HeadingLevel.TITLE,children:[new D.TextRun({text:titreRap(c),color:'0B5D63',bold:true})]}));
+  const infos=[['Chantier',c.nom],['Type d\'intervention',c.type],['Client / site',c.client],['Adresse',c.adresse],['N° d\'affaire',c.ref],['Période',periode],['Technicien',cf.tech],['Édité le',dFr(Date.now())]].filter(r=>r[1]);
   enfants.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:infos.map(([k,v])=>new D.TableRow({children:[cel([P(k,{bold:true})],30,'E3F1F1'),cel([P(String(v))],70)]}))}));
-  enfants.push(new D.Paragraph({spacing:{before:200,after:120},children:[new D.TextRun({text:`${ps.length} photo(s) — `,bold:true}),new D.TextRun({text:`${nOui} fait`,bold:true,color:'14612F'}),new D.TextRun({text:' · '}),new D.TextRun({text:`${nNon} pas fait`,bold:true,color:'C8102E'}),new D.TextRun({text:nNp?` · ${nNp} non précisé`:''})]}));
+  enfants.push(new D.Paragraph({spacing:{before:200,after:120},children:[new D.TextRun({text:`${ps.length} photo(s) — `,bold:true}),new D.TextRun({text:`${nOui} fait`,bold:true,color:'14612F'}),new D.TextRun({text:' · '}),new D.TextRun({text:`${nNon} pas fait`,bold:true,color:'C8102E'}),new D.TextRun({text:nNp?` · ${nNp} non précisé`:''}),new D.TextRun({text:rs.length?` · ${rs.length} réunion(s)`:''})]}));
   let jourCourant='',n=0;
   for(const x of ps){const d=dIso(x.date);
    if(d!==jourCourant){jourCourant=d;const jj=ps.filter(y=>dIso(y.date)===d);enfants.push(new D.Paragraph({heading:D.HeadingLevel.HEADING_1,spacing:{before:300},children:[new D.TextRun({text:jourFr(x.date).replace(/^./,m=>m.toUpperCase())+`  (${jj.filter(y=>y.statut==='oui').length} fait / ${jj.filter(y=>y.statut==='non').length} pas fait)`,color:'0B5D63'})]}))}
@@ -403,43 +515,134 @@ async function creerRapport(c,jours,format){
    const stc=x.statut==='oui'?['FAIT','14612F','D9F2E3']:x.statut==='non'?['PAS FAIT','C8102E','FDE2E4']:['Non précisé','5B6670','F1F3F3'];
    enfants.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:[new D.TableRow({cantSplit:true,children:[
     cel([new D.Paragraph({children:[new D.ImageRun({type:'jpg',data:im.buf,transformation:{width:W,height:H}})]})],52),
-    cel([P(`Photo ${n}`,{bold:true,size:26}),P(`${hFr(x.date)} · ${x.cat}`,{color:'5B6670'}),
+    cel([P(`Photo ${n}`,{bold:true,size:26}),P(`${dFr(x.date)} · ${x.cat}`,{color:'5B6670'}),
      new D.Paragraph({spacing:{before:80,after:120},shading:{type:D.ShadingType.CLEAR,fill:stc[2],color:'auto'},children:[new D.TextRun({text:' '+(x.statut==='oui'?'✓ ':x.statut==='non'?'✗ ':'')+stc[0]+' ',bold:true,color:stc[1],size:26})]}),
      P(x.comment||'—'),...(x.gps?[P('GPS : '+x.gps.join(', '),{color:'5B6670',size:18})]:[])],48)]})]}));
    enfants.push(new D.Paragraph({text:''}))}
+  if(rs.length){enfants.push(new D.Paragraph({heading:D.HeadingLevel.HEADING_1,spacing:{before:300},pageBreakBefore:ps.length>0,children:[new D.TextRun({text:`Réunions (${rs.length})`,color:'0B5D63'})]}));
+   for(const r of rs){enfants.push(new D.Paragraph({heading:D.HeadingLevel.HEADING_2,spacing:{before:200},children:[new D.TextRun({text:r.titre||'Réunion',color:'0B5D63'})]}));
+    enfants.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:reuLignes(r).map(([k,v])=>new D.TableRow({children:[cel([P(k,{bold:true})],25,'E3F1F1'),cel(String(v).split('\n').map(t=>P(t)),75)]}))}));
+    const an=reuAnnot(r);if(an.length){enfants.push(P('Annotations',{bold:true,color:'0B5D63'}));an.forEach(t=>enfants.push(new D.Paragraph({bullet:{level:0},children:[new D.TextRun(t)]})))}
+    const tx=reuTexte(r);if(tx.length){enfants.push(P('Transcription',{bold:true,color:'0B5D63'}));tx.forEach(t=>enfants.push(P(t,{size:20})))}
+    enfants.push(new D.Paragraph({text:''}))}}
   const doc=new D.Document({creator:'ACTEIS ENR',title:'Rapport '+c.nom,styles:{default:{document:{run:{font:'Calibri',size:22}}}},
    sections:[{properties:{page:{margin:{top:900,bottom:900,left:900,right:900}}},
     footers:{default:new D.Footer({children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[new D.TextRun({text:'ACTEIS ENR – Plan-de-Cuques · '+c.nom+' · page ',size:16,color:'5B6670'}),new D.TextRun({children:[D.PageNumber.CURRENT],size:16,color:'5B6670'})]})]})},
     children:enfants}]});
   file=new File([await D.Packer.toBlob(doc)],base+'.docx',{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+ }else if(format==='pdf'){await charge(JSPDF,'jspdf');
+  const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});const PW=210,PH=297,M=14,CW=PW-2*M;let y=M;
+  const net=t=>String(t??'').replace(/[–—]/g,'-').replace(/[’‘]/g,"'").replace(/[“”«»]/g,'"').replace(/[✓✗]/g,'').replace(/[^\x00-\xFF€]/g,'');
+  const u8=b=>new Uint8Array(b);
+  const saut=h=>{if(y+h>PH-M-6){pdf.addPage();y=M}};
+  const txt=(t,o={})=>{pdf.setFont('helvetica',o.b?'bold':'normal');pdf.setFontSize(o.s||10);pdf.setTextColor(...(o.c||[20,22,26]));const w=o.w||CW,x=o.x??M;const L=pdf.splitTextToSize(net(t),w);const lh=(o.s||10)*0.42;for(const l of L){if(!o.nob)saut(lh);pdf.text(l,x,y+lh*0.8);y+=lh}return L.length*lh};
+  if(logo){const lw=40,lh=lw*logo.h/logo.w;pdf.addImage(u8(logo.buf),'PNG',PW-M-lw,M,lw,lh)}
+  txt('ACTEIS ENR',{b:1,c:[11,93,99]});txt(titreRap(c),{b:1,s:18,c:[11,93,99],w:CW-45});y+=2;
+  const infos=[['Chantier',c.nom],['Type d\'intervention',c.type],['Client / site',c.client],['Adresse',c.adresse],['N° d\'affaire',c.ref],['Période',periode],['Technicien',cf.tech],['Édité le',dFr(Date.now())]].filter(r=>r[1]);
+  for(const [k,v] of infos){const y0=y;txt(k,{b:1,w:40});const h1=y-y0;y=y0;txt(v,{x:M+42,w:CW-42});y=Math.max(y,y0+h1)+0.6}
+  y+=2;pdf.setDrawColor(11,93,99);pdf.setLineWidth(0.8);pdf.line(M,y,PW-M,y);y+=4;
+  txt(`${ps.length} photo(s) - ${nOui} fait - ${nNon} pas fait${nNp?' - '+nNp+' non précisé':''}${rs.length?' - '+rs.length+' réunion(s)':''}`,{b:1});y+=2;
+  let jc='',n=0;
+  for(const x of ps){const d=dIso(x.date);
+   if(d!==jc){jc=d;const jj=ps.filter(z=>dIso(z.date)===d);saut(14);y+=3;txt(jourFr(x.date).replace(/^./,m=>m.toUpperCase())+`  (${jj.filter(z=>z.statut==='oui').length} fait / ${jj.filter(z=>z.statut==='non').length} pas fait)`,{b:1,s:13,c:[11,93,99]});y+=2}
+   n++;const im=await imgInfo(x.blob,1000);let W=95,H=W*im.h/im.w;if(H>95){H=95;W=H*im.w/im.h}
+   saut(H+4);const y0=y;pdf.addImage(u8(im.buf),'JPEG',M,y,W,H);
+   const xt=M+W+5,wt=CW-W-5;txt(`Photo ${n}`,{b:1,s:12,x:xt,w:wt,nob:1});txt(`${dFr(x.date)} · ${x.cat}`,{x:xt,w:wt,c:[91,102,112],nob:1});y+=1.5;
+   const st=x.statut==='oui'?['FAIT',[20,97,47],[217,242,227]]:x.statut==='non'?['PAS FAIT',[200,16,46],[253,226,228]]:['Non précisé',[91,102,112],[241,243,243]];
+   pdf.setFillColor(...st[2]);pdf.rect(xt,y,30,7,'F');txt(st[0],{b:1,x:xt+2,w:28,c:st[1],nob:1});y+=3;
+   txt(x.comment||'-',{x:xt,w:wt,nob:1});if(x.gps)txt('GPS : '+x.gps.join(', '),{x:xt,w:wt,s:8,c:[91,102,112],nob:1});
+   y=Math.max(y,y0+H)+5;pdf.setDrawColor(221,227,227);pdf.setLineWidth(0.2);pdf.line(M,y-2.5,PW-M,y-2.5)}
+  if(rs.length){if(ps.length){pdf.addPage();y=M}txt(`Réunions (${rs.length})`,{b:1,s:14,c:[11,93,99]});y+=2;
+   for(const r of rs){saut(20);y+=2;txt(r.titre||'Réunion',{b:1,s:12,c:[11,93,99]});y+=1;
+    for(const [k,v] of reuLignes(r)){const y0=y;txt(k,{b:1,w:34});const h1=y-y0;y=y0;txt(v,{x:M+36,w:CW-36});y=Math.max(y,y0+h1)+0.6}
+    const an=reuAnnot(r);if(an.length){y+=1.5;txt('Annotations',{b:1,c:[11,93,99]});an.forEach(t=>txt('- '+t,{x:M+3,w:CW-3}))}
+    const tx=reuTexte(r);if(tx.length){y+=1.5;txt('Transcription',{b:1,c:[11,93,99]});tx.forEach(t=>txt(t,{s:9}))}
+    y+=3}}
+  const np=pdf.getNumberOfPages();for(let i=1;i<=np;i++){pdf.setPage(i);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(91,102,112);pdf.text(net(`ACTEIS ENR – Plan-de-Cuques · ${c.nom} · page ${i}/${np}`),PW/2,PH-7,{align:'center'})}
+  file=new File([pdf.output('blob')],base+'.pdf',{type:'application/pdf'});
  }else{await charge('exceljs.min.js','ExcelJS');
   const wb=new ExcelJS.Workbook();wb.creator='ACTEIS ENR';const ws=wb.addWorksheet('Rapport',{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
-  ws.columns=[{width:6},{width:13},{width:8},{width:12},{width:12},{width:50},{width:32}];
+  ws.columns=[{width:6},{width:13},{width:12},{width:12},{width:50},{width:32}];
   if(logo){const li=wb.addImage({buffer:logo.buf,extension:'png'});ws.addImage(li,{tl:{col:5.6,row:0.2},ext:{width:170,height:Math.round(170*logo.h/logo.w)}})}
-  ws.getCell('A1').value='Rapport de chantier';ws.getCell('A1').font={size:18,bold:true,color:{argb:'FF0B5D63'}};
-  const infos=[['Chantier',c.nom],['Client / site',c.client],['Adresse',c.adresse],['N° d\'affaire',c.ref],['Période',periode],['Technicien',cf.tech],['Édité le',dFr(Date.now())],['Bilan',`${ps.length} photo(s) — ${nOui} fait · ${nNon} pas fait${nNp?' · '+nNp+' non précisé':''}`]].filter(r=>r[1]);
+  ws.getCell('A1').value=titreRap(c);ws.getCell('A1').font={size:18,bold:true,color:{argb:'FF0B5D63'}};
+  const infos=[['Chantier',c.nom],['Type d\'intervention',c.type],['Client / site',c.client],['Adresse',c.adresse],['N° d\'affaire',c.ref],['Période',periode],['Technicien',cf.tech],['Édité le',dFr(Date.now())],['Bilan',`${ps.length} photo(s) — ${nOui} fait · ${nNon} pas fait${nNp?' · '+nNp+' non précisé':''}${rs.length?' · '+rs.length+' réunion(s) (onglet Réunions)':''}`]].filter(r=>r[1]);
   infos.forEach(([k,v],i)=>{const r=ws.getRow(3+i);r.getCell(1).value=k;r.getCell(1).font={bold:true};ws.mergeCells(3+i,1,3+i,2);r.getCell(3).value=v;ws.mergeCells(3+i,3,3+i,6)});
-  const h0=4+infos.length;const hr=ws.getRow(h0);hr.values=['N°','Date','Heure','Catégorie','Statut','Commentaire','Photo'];
+  const h0=4+infos.length;const hr=ws.getRow(h0);hr.values=['N°','Date','Catégorie','Statut','Commentaire','Photo'];
   hr.eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}};cl.alignment={vertical:'middle',horizontal:'center'}});
   let n=0;
-  for(const x of ps){n++;const r=ws.getRow(h0+n);r.values=[n,dFr(x.date),hFr(x.date),x.cat,x.statut?ST[x.statut]:'Non précisé',x.comment||''];r.height=135;
+  for(const x of ps){n++;const r=ws.getRow(h0+n);r.values=[n,dFr(x.date),x.cat,x.statut?ST[x.statut]:'Non précisé',x.comment||''];r.height=135;
    r.eachCell(cl=>{cl.alignment={vertical:'middle',wrapText:true};cl.border={bottom:{style:'thin',color:{argb:'FFDDE3E3'}}}});
-   const sc=r.getCell(5);sc.font={bold:true,color:{argb:x.statut==='oui'?'FF14612F':x.statut==='non'?'FFC8102E':'FF5B6670'}};sc.fill={type:'pattern',pattern:'solid',fgColor:{argb:x.statut==='oui'?'FFD9F2E3':x.statut==='non'?'FFFDE2E4':'FFF1F3F3'}};sc.alignment={vertical:'middle',horizontal:'center'};
+   const sc=r.getCell(4);sc.font={bold:true,color:{argb:x.statut==='oui'?'FF14612F':x.statut==='non'?'FFC8102E':'FF5B6670'}};sc.fill={type:'pattern',pattern:'solid',fgColor:{argb:x.statut==='oui'?'FFD9F2E3':x.statut==='non'?'FFFDE2E4':'FFF1F3F3'}};sc.alignment={vertical:'middle',horizontal:'center'};
    const im=await imgInfo(x.blob,500);const H=170,W=Math.round(H*im.w/im.h);const ii=wb.addImage({buffer:im.buf,extension:'jpeg'});
-   ws.addImage(ii,{tl:{col:6.05,row:h0+n-1+0.03},ext:{width:Math.min(W,225),height:Math.min(W,225)===W?H:Math.round(225*im.h/im.w)}})}
-  ws.autoFilter={from:{row:h0,column:1},to:{row:h0+n,column:6}};ws.views=[{state:'frozen',ySplit:h0}];
+   ws.addImage(ii,{tl:{col:5.05,row:h0+n-1+0.03},ext:{width:Math.min(W,225),height:Math.min(W,225)===W?H:Math.round(225*im.h/im.w)}})}
+  ws.autoFilter={from:{row:h0,column:1},to:{row:h0+n,column:5}};ws.views=[{state:'frozen',ySplit:h0}];
   const sy=wb.addWorksheet('Synthèse par jour');sy.columns=[{header:'Jour',width:30},{header:'Photos',width:10},{header:'Fait',width:10},{header:'Pas fait',width:10},{header:'Non précisé',width:12}];
   sy.getRow(1).eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}}});
   for(const d of jours.slice().sort()){const jj=ps.filter(y=>dIso(y.date)===d);if(!jj.length)continue;const o=jj.filter(y=>y.statut==='oui').length,k=jj.filter(y=>y.statut==='non').length;sy.addRow([jourFr(jj[0].date),jj.length,o,k,jj.length-o-k])}
   sy.addRow(['Total',ps.length,nOui,nNon,nNp]).font={bold:true};
+  if(rs.length){const wr=wb.addWorksheet('Réunions');wr.columns=[{width:22},{width:24},{width:90}];
+   const t=wr.getRow(1);t.values=['Réunion','Élément','Contenu'];t.eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}}});
+   for(const r of rs){const add=(k,v,b)=>{const row=wr.addRow([r.titre||'Réunion',k,v]);row.alignment={vertical:'top',wrapText:true};if(b)row.getCell(2).font={bold:true}};
+    reuLignes(r).forEach(([k,v])=>add(k,v,1));reuAnnot(r).forEach((a,i)=>add(i?'':'Annotations',a,1));reuTexte(r).forEach((a,i)=>add(i?'':'Transcription',a,1));wr.addRow([])}
+   wr.views=[{state:'frozen',ySplit:1}]}
   file=new File([await wb.xlsx.writeBuffer()],base+'.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  }
  await put('docs',{id:uid(),chantierId:c.id,nom:file.name,blob:file,date:Date.now(),auto:1});
- return {file,periode,ps,nOui,nNon};
+ return {file,periode,ps,nOui,nNon,rs};
 }
+
+async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf=await conf();
+ const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});const PW=210,M=16,CW=PW-2*M;let y=M;
+ const net=t=>String(t??'').replace(/[–—]/g,'-').replace(/[’‘]/g,"'").replace(/[“”«»]/g,'"').replace(/[^\x00-\xFF€]/g,'');
+ const txt=(t,o={})=>{pdf.setFont('helvetica',o.b?'bold':'normal');pdf.setFontSize(o.s||11);pdf.setTextColor(...(o.c||[20,22,26]));const L=pdf.splitTextToSize(net(t),o.w||CW),lh=(o.s||11)*.43;L.forEach(l=>{pdf.text(l,o.x??M,y+lh*.8);y+=lh})};
+ try{const lb=await (await fetch('logo.png')).blob();const bm=await createImageBitmap(lb);const lw=42;pdf.addImage(new Uint8Array(await lb.arrayBuffer()),'PNG',PW-M-lw,M,lw,lw*bm.height/bm.width)}catch(e){}
+ txt('ACTEIS ENR',{b:1,c:[11,93,99]});txt(c.type&&!/^chantier$/i.test(c.type)?"Bon d'intervention - "+c.type:'Bon de chantier',{b:1,s:18,c:[11,93,99],w:CW-48});y+=4;
+ const ligne=(a,b)=>{if(!b)return;const y0=y;txt(a,{b:1,w:48});const h1=y-y0;y=y0;txt(b,{x:M+50,w:CW-50});y=Math.max(y,y0+h1)+1};
+ [['Chantier / intervention',c.nom],["N° d'intervention",c.ref],['Type',c.type],['Client / site',c.client],['Adresse',c.adresse],['Technicien',cf.tech],['Date',dFr(k.date||Date.now())]].forEach(r=>ligne(...r));
+ y+=3;pdf.setDrawColor(11,93,99);pdf.setLineWidth(.8);pdf.line(M,y,PW-M,y);y+=6;
+ txt('Client présent',{b:1,s:13,c:[11,93,99]});y+=2;
+ ligne('Nom',[k.civ,k.nom&&k.nom.toUpperCase(),k.prenom].filter(Boolean).join(' '));ligne('Fonction',k.fonction);ligne('Mail',k.mail);
+ y+=4;txt('Commentaires du client',{b:1,s:13,c:[11,93,99]});y+=2;
+ const y0=y;txt(k.com||'Aucun commentaire.',{x:M+3,w:CW-6});pdf.setDrawColor(221,227,227);pdf.setLineWidth(.3);pdf.rect(M,y0-2,CW,Math.max(y-y0+4,22));y=Math.max(y+4,y0+24);
+ y+=4;txt('Signature du client',{b:1,s:13,c:[11,93,99]});y+=2;
+ pdf.rect(M,y,95,48);if(k.sig){const im=await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=k.sig});let w=91,h=w*im.height/im.width;if(h>44){h=44;w=h*im.width/im.height}pdf.addImage(k.sig,'JPEG',M+2,y+2,w,h)}
+ else{pdf.setFontSize(10);pdf.setTextColor(150);pdf.text('Non signé',M+4,y+8)}
+ y+=52;txt(k.sig?`Signé le ${dFr(k.date)} à ${hFr(k.date)} par ${[k.civ,k.prenom,k.nom].filter(Boolean).join(' ')}`:'',{s:9,c:[91,102,112]});
+ pdf.setFontSize(8);pdf.setTextColor(91,102,112);pdf.text(net('ACTEIS ENR – Plan-de-Cuques · document généré par ACTEIS Chantier'),PW/2,290,{align:'center'});
+ return new File([pdf.output('blob')],`Bon_${fname(c.nom)}_${dIso(k.date||Date.now())}${k.sig?'_signe':''}.pdf`,{type:'application/pdf'})}
+
+const MCH=[['repere','Repère / emplacement','ex. Onduleur A – salle B'],['marque','Marque','ex. Socomec'],['modele','Type / modèle','ex. Masterys BC'],['puissance','Puissance','ex. 120 kVA'],['serie','N° de série','ex. 21A045678'],['annee','Année','ex. 2019'],['notes','Remarques','']];
+async function machinesExport(c){await charge('exceljs.min.js','ExcelJS');const wb=new ExcelJS.Workbook();wb.creator='ACTEIS ENR';const ws=wb.addWorksheet('Machines');
+ ws.columns=[{header:'Chantier',width:26},{header:"N° d'intervention",width:16},{header:'Client',width:22},...MCH.map(([k,l])=>({header:l,width:k==='notes'?36:18}))];
+ ws.getRow(1).eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}}});
+ for(const m of c.machines||[])ws.addRow([c.nom,c.ref||'',c.client||'',...MCH.map(([k])=>m[k]||'')]);
+ ws.views=[{state:'frozen',ySplit:1}];
+ const f=new File([await wb.xlsx.writeBuffer()],`Machines_${fname(c.nom)}${c.ref?'_'+fname(c.ref):''}.xlsx`,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+ await put('docs',{id:uid(),chantierId:c.id,nom:f.name,blob:f,date:Date.now(),auto:1});const cf=await conf();
+ await envoyer([f],`Machines – ${c.nom}${c.ref?' – '+c.ref:''}`,`Liste des machines du dossier « ${c.nom} »${c.ref?' (n° '+c.ref+')':''} pour le rapport de maintenance.`,cf.mailPC)}
+const normH=t=>String(t??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const colMachine=h=>{h=normH(h);if(!h)return null;
+ if(/(^| )(n ?de )?seri|^sn$|serial|^ns$|n serie/.test(h))return 'serie';if(/marque|fabricant|constructeur|brand/.test(h))return 'marque';
+ if(/puissance|kva|kw|^p$/.test(h))return 'puissance';if(/annee|mise en service|^mes$|date fab/.test(h))return 'annee';
+ if(/type|modele|model|reference|ref machine/.test(h))return 'modele';if(/repere|emplacement|localisation|nom|machine|equipement|designation|tag/.test(h))return 'repere';
+ if(/remarque|commentaire|note|observation/.test(h))return 'notes';return null};
+async function machinesImport(c,f){let rows=[];
+ if(/\.(xlsx|xlsm)$/i.test(f.name)){await charge('exceljs.min.js','ExcelJS');const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());
+  let best=null;wb.eachSheet(ws=>{for(let r=1;r<=Math.min(15,ws.rowCount);r++){const v=ws.getRow(r).values.slice(1).map(x=>x&&x.richText?x.richText.map(t=>t.text).join(''):x&&x.result!==undefined?x.result:x);const n=v.filter(colMachine).length;if(n>=2&&(!best||n>best.n))best={ws,r,n,v}}});
+  if(!best)throw new Error('aucune colonne Marque / Type / N° de série trouvée');const map=best.v.map(colMachine);
+  for(let r=best.r+1;r<=best.ws.rowCount;r++){const v=best.ws.getRow(r).values.slice(1);const o={};map.forEach((k,i)=>{if(k&&v[i]!=null&&v[i]!==''){const x=v[i];o[k]=String(x&&x.richText?x.richText.map(t=>t.text).join(''):x&&x.result!==undefined?x.result:x instanceof Date?x.getFullYear():x).trim()}});if(Object.keys(o).length)rows.push(o)}}
+ else{const t=await f.text();const L=t.split(/\r?\n/).filter(l=>l.trim());const sep=(L[0].match(/;/g)||[]).length>=(L[0].match(/,/g)||[]).length?';':',';
+  const cut=l=>{const out=[];let cur='',q=false;for(const ch of l){if(ch==='"')q=!q;else if(ch===sep&&!q){out.push(cur);cur=''}else cur+=ch}out.push(cur);return out.map(x=>x.trim())};
+  const map=cut(L[0]).map(colMachine);if(map.filter(Boolean).length<2)throw new Error('aucune colonne Marque / Type / N° de série trouvée');
+  for(const l of L.slice(1)){const v=cut(l),o={};map.forEach((k,i)=>{if(k&&v[i])o[k]=v[i]});if(Object.keys(o).length)rows.push(o)}}
+ if(!rows.length)throw new Error('aucune machine dans le fichier');
+ const y=await get('chantiers',c.id);y.machines=y.machines||[];let n=0;
+ for(const o of rows){const ex=o.serie&&y.machines.find(m=>m.serie&&m.serie.replace(/\s/g,'').toUpperCase()===o.serie.replace(/\s/g,'').toUpperCase());
+  if(ex)Object.assign(ex,o);else y.machines.push({id:uid(),...o,repere:o.repere||'Machine '+(y.machines.length+1)});n++}
+ y.maj=Date.now();await put('chantiers',y);return n}
 async function rapportClient(c,jours,format){
- try{const r=await creerRapport(c,jours,format);if(!r)return;const {file,periode,ps,nOui,nNon}=r;const cf=await conf();
- await envoyer([file],`Rapport de chantier – ${c.nom} – ${periode}`,`Bonjour,\n\nVeuillez trouver ci-joint le rapport du chantier « ${c.nom} »${c.client?' ('+c.client+')':''} pour la période du ${periode} : ${ps.length} photo(s), ${nOui} fait, ${nNon} pas fait.\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,cf.mailRapport);
+ try{const r=await creerRapport(c,jours,format);if(!r)return;const {file,periode,ps,nOui,nNon,rs}=r;const cf=await conf();
+ await envoyer([file],`Rapport de chantier – ${c.nom} – ${periode}`,`Bonjour,\n\nVeuillez trouver ci-joint le rapport du chantier « ${c.nom} »${c.client?' ('+c.client+')':''} pour la période du ${periode} : ${ps.length} photo(s), ${nOui} fait, ${nNon} pas fait${rs.length?', '+rs.length+' réunion(s) avec annotations':''}.\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,c.mail||cf.mailRapport,c.mailCc);
  }catch(e){console.error(e);toast('Rapport impossible : '+e.message,6000)}
 }
 
@@ -622,7 +825,7 @@ async function versPC(id){
  const fa=new File([r.audio],`${base}_audio.${extOf(r.mime||'')}`,{type:r.mime});
  const files=[fa];let fr=null;
  if(r.ref){fr=new File([r.ref],`${base}_meneur.${extOf(r.refMime||r.ref.type||'')}`,{type:r.ref.type});files.push(fr)}
- const meta={format:'acteis-reunion',version:1,technicien:cf.tech,chantier:{nom:c.nom,client:c.client,adresse:c.adresse,ref:c.ref},
+ const meta={format:'acteis-reunion',version:1,technicien:cf.tech,chantier:{nom:c.nom,type:c.type,client:c.client,mail:c.mail,adresse:c.adresse,ref:c.ref},
   reunion:{titre:r.titre,date:new Date(r.date).toISOString(),date_locale:dFr(r.date)+' '+hFr(r.date),lieu:r.lieu,meneur:r.meneur,participants:r.participants,ordre_du_jour:r.ordre,notes:r.notes,duree_s:r.duree,texte_direct:texteBrut(r),marqueurs:r.marqueurs||[]},
   fichiers:{audio:fa.name,meneur:fr?fr.name:null}};
  files.unshift(new File([JSON.stringify(meta,null,1)],base+'.json',{type:'application/json'}));
@@ -678,7 +881,7 @@ function afficheTexte(r){const z=$('#txz');if(!z||!(r.texte||[]).length||(REC.mr
 async function mailTexte(r){const c=await get('chantiers',r.chantierId),cf=await conf();let logo='';try{logo=await b64(await (await fetch('logo.png')).blob())}catch(e){}
  const titre=`Compte rendu – ${r.titre} – ${dFr(r.date)}`;
  const html=`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titre)}</title><style>body{font:15px/1.5 Segoe UI,Arial,sans-serif;color:#14161a;max-width:900px;margin:0 auto;padding:20px}h1{color:#0b5d63;font-size:22px}header{border-bottom:4px solid #0b5d63;padding-bottom:10px;margin-bottom:14px}b.v{color:#0b5d63}</style></head><body><header>${logo?`<img src="${logo}" alt="ACTEIS" style="height:56px;float:right">`:''}<div style="font-weight:700;color:#0b5d63">ACTEIS ENR</div><h1>Compte rendu de réunion</h1><div>${esc(r.titre)} – ${esc(c.nom)}${c.client?' ('+esc(c.client)+')':''}<br>${dFr(r.date)} ${hFr(r.date)}${r.lieu?' – '+esc(r.lieu):''} – durée ${dur(r.duree||0)}<br>Meneur : ${esc(r.meneur||'—')}${(r.participants||[]).length?'<br>Participants : '+esc(r.participants.join(', ')):''}</div></header>${r.ordre?`<h3>Ordre du jour</h3><p>${esc(r.ordre)}</p>`:''}${r.notes?`<h3>Notes</h3><p>${esc(r.notes)}</p>`:''}<h3>Transcription</h3>${(r.texte||[]).map(l=>`<p><b class="v">${esc(nomVoix(r,l.v))}</b> <small>${dur(l.t)}</small><br>${esc(l.x)}</p>`).join('')}<p style="color:#5b6670;font-size:12px">Transcription automatique en direct – à relire. ACTEIS ENR.</p></body></html>`;
- await envoyer([new File([html],`CR_${dIso(r.date)}_${fname(r.titre)}.html`,{type:'text/html'})],titre,`Bonjour,\n\nVeuillez trouver ci-joint le compte rendu de la réunion « ${r.titre} » du ${dFr(r.date)} (chantier ${c.nom}).\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,cf.mailRapport)}
+ await envoyer([new File([html],`CR_${dIso(r.date)}_${fname(r.titre)}.html`,{type:'text/html'})],titre,`Bonjour,\n\nVeuillez trouver ci-joint le compte rendu de la réunion « ${r.titre} » du ${dFr(r.date)} (chantier ${c.nom}).\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,c.mail||cf.mailRapport,c.mailCc)}
 
 /* ---------- Réglages ---------- */
 V.reglages=async()=>{
@@ -698,6 +901,39 @@ V.reglages=async()=>{
  $('#f').onsubmit=async e=>{e.preventDefault();await put('reglages',{k:'conf',v:{tech:$('#te').value.trim(),mailRapport:$('#m1').value.trim(),mailPC:$('#m2').value.trim()}});toast('Réglages enregistrés');history.back()};
 };
 
+
+/* ---------- Interventions programmées dans Outlook ---------- */
+const CAL_SCOPE=['Calendars.Read'];
+async function jetonCal(){await msPret;const a=compte();if(!MS||!a)throw new Error('login');
+ try{return (await MS.acquireTokenSilent({scopes:CAL_SCOPE,account:a})).accessToken}catch(e){throw new Error('consent')}}
+const numInterv=t=>{t=String(t||'');let f=t.match(/\b(FI?)\s*[-_]?\s*(\d{2})\s*[-\/.]?\s*(\d{2})\s*[-–—_]\s*(\d{4})\b/i);if(f)return f[1].toUpperCase()+f[2]+f[3]+'-'+f[4];let m=t.match(/(?:n[°ºo]\.?\s*(?:d['’]\s*)?(?:intervention|inter|OT|BI|affaire|commande)?|intervention|inter\.?|OT|BI|ticket|demande|DI)\s*[:#°n]*\s*([A-Z]{0,4}[-\/]?\d[\w\-\/]{2,})/i);
+ if(m)return m[1];m=t.match(/\b([A-Z]{1,4}[-\/]?\d{4,}[\w\-\/]*)\b/);if(m)return m[1];m=t.match(/\b(\d{5,})\b/);return m?m[1]:''};
+V.outlook=async p=>{
+ head('Interventions Outlook',true);
+ if(!navigator.onLine){app.innerHTML='<div class="card"><p>Pas de réseau : l\'agenda Outlook n\'est lisible qu\'avec du réseau. Les dossiers déjà créés restent disponibles hors ligne.</p></div>';return}
+ if(!compte()){app.innerHTML='<div class="card"><p>Connectez-vous d\'abord avec votre compte ACTEIS (bouton « OneDrive » en haut), puis revenez ici.</p><button class="b p w" id="cx">Se connecter</button></div>';$('#cx').onclick=connexion;return}
+ app.innerHTML='<div class="card"><p class="mut">Lecture de l\'agenda Outlook…</p></div>';
+ let tk;try{tk=await jetonCal()}catch(e){app.innerHTML='<div class="card"><p>Il faut autoriser une fois l\'appli à lire votre agenda Outlook.</p><button class="b p w" id="ok">Autoriser la lecture de l\'agenda</button></div>';$('#ok').onclick=()=>MS.acquireTokenRedirect({scopes:CAL_SCOPE,account:compte()});return}
+ const av=+(p.av||7),ap=+(p.ap||45);const d0=new Date(Date.now()-av*864e5),d1=new Date(Date.now()+ap*864e5);
+ let ev=[];try{let u=`https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=${d0.toISOString()}&endDateTime=${d1.toISOString()}&$select=id,subject,start,end,location,bodyPreview,isAllDay&$orderby=start/dateTime&$top=200`;
+  while(u){const r=await fetch(u,{headers:{Authorization:'Bearer '+tk,Prefer:'outlook.timezone="Europe/Paris"'}});if(!r.ok)throw new Error('Outlook '+r.status);const j=await r.json();ev.push(...j.value);u=j['@odata.nextLink']}}
+ catch(e){app.innerHTML=`<div class="card"><p>Lecture de l'agenda impossible : ${esc(e.message)}</p></div>`;return}
+ const cs=await all('chantiers');const parOlk=Object.fromEntries(cs.filter(c=>c.outlookId).map(c=>[c.outlookId,c]));
+ const dt=e=>new Date(e.start.dateTime);
+ app.innerHTML=`<div class="card"><p class="mut" style="margin:0">Rendez-vous du ${dFr(d0)} au ${dFr(d1)}. Le n° d'intervention est repéré tout seul dans l'objet ou le texte du rendez-vous ; vérifiez-le ou corrigez-le avant de créer le dossier.</p>
+  <div class="row" style="margin-top:8px"><button class="b" id="plus" style="min-height:40px">Voir plus loin (+60 jours)</button></div></div>
+  ${ev.map((e,i)=>{const deja=parOlk[e.id];const n=deja?.ref||numInterv(e.subject+' '+e.bodyPreview);return `<div class="card" style="padding:10px">
+   <b>${esc(e.subject||'(sans objet)')}</b><div class="mut">${esc(jourFr(dt(e)))}${e.isAllDay?'':' · '+hFr(dt(e))}${e.location?.displayName?' · '+esc(e.location.displayName):''}</div>
+   ${e.bodyPreview?`<div class="mut" style="font-size:13px;margin-top:4px;max-height:3.6em;overflow:hidden">${esc(e.bodyPreview)}</div>`:''}
+   <label for="n${i}">N° d'intervention</label><input id="n${i}" value="${esc(n)}" placeholder="non trouvé – à saisir">
+   <label for="t${i}">Ranger dans</label><select id="t${i}"><option value="">Nouveau dossier</option>${cs.map(c=>`<option value="${esc(c.id)}" ${deja&&deja.id===c.id?'selected':''}>${esc(c.nom)}</option>`).join('')}</select>
+   <button class="b ${deja?'':'p'} w" data-i="${i}" style="margin-top:8px">${deja?'Mettre à jour le dossier':'Créer le dossier'}</button></div>`}).join('')||'<div class="card"><p>Aucun rendez-vous sur cette période.</p></div>'}`;
+ $('#plus').onclick=()=>nav('outlook',{av,ap:ap+60},true);
+ app.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.i,e=ev[i];const num=$('#n'+i).value.trim(),cible=$('#t'+i).value;
+  const lieu=e.location?.displayName||'';
+  if(cible){const c=await get('chantiers',cible);c.ref=num||c.ref;c.outlookId=e.id;c.dateInterv=+dt(e);if(!c.adresse&&lieu)c.adresse=lieu;c.maj=Date.now();await put('chantiers',c);toast('N° '+(num||'—')+' ajouté à « '+c.nom+' »');nav('chantier',{id:c.id,tab:'photos'})}
+  else{const c={id:uid(),nom:e.subject||'Intervention '+dFr(dt(e)),ref:num,adresse:lieu,outlookId:e.id,dateInterv:+dt(e),type:/d[ée]pann/i.test(e.subject)?'Dépannage':/maint/i.test(e.subject)?'Maintenance préventive':/expert/i.test(e.subject)?'Expertise':'',cree:Date.now(),maj:Date.now()};
+   await put('chantiers',c);toast('Dossier créé');nav('editChantier',{id:c.id})}})};
 /* ---------- Synchronisation OneDrive (Microsoft 365) ---------- */
 const MSCONF={clientId:'152d8fe5-dac4-4a07-8740-2c6ab23f9620',tenant:'f5c3d9c4-e8c1-419c-a8ac-0d8b056cf7ba'};
 const SCOPES=['Files.ReadWrite','User.Read'];
