@@ -280,6 +280,8 @@ V.chantier=async p=>{
   <div class="row" style="gap:8px"><div class="grow"><label for="kn">Nom</label><input id="kn" value="${esc(k.nom||'')}" autocomplete="family-name"></div><div class="grow"><label for="kp">Prénom</label><input id="kp" value="${esc(k.prenom||'')}" autocomplete="given-name"></div></div>
   <label for="kf">Fonction (facultatif)</label><input id="kf" value="${esc(k.fonction||'')}" placeholder="ex. responsable technique">
   <label for="km">Mail</label><input id="km" type="email" inputmode="email" value="${esc(k.mail||c.mail||'')}">
+  <div class="row" style="margin-top:12px;align-items:flex-end"><label for="ksu" class="grow" style="margin:0">Suivi de l'intervention (commentaires des photos)</label><button type="button" class="b" id="ksr" style="min-height:38px">↻ Reprendre les photos</button></div>
+  <textarea id="ksu" rows="6" placeholder="Les commentaires des photos s'ajoutent ici ; vous pouvez les retoucher.">${esc(k.suivi??'')}</textarea>
   <label for="kco">Commentaires du client</label><textarea id="kco" rows="4" placeholder="Remarques, réserves, demandes…">${esc(k.com||'')}</textarea>
   <label>Signature du client</label>
   <div style="position:relative;border:2px dashed var(--line);border-radius:10px;background:#fff;touch-action:none"><canvas id="sg" style="width:100%;height:190px;display:block;touch-action:none"></canvas>
@@ -287,6 +289,9 @@ V.chantier=async p=>{
   <div class="row" style="margin-top:6px"><button type="button" class="b" id="sgc" style="min-height:40px">Effacer la signature</button><span class="mut grow" style="text-align:right">${k.date?'Signé le '+dFr(k.date)+' à '+hFr(k.date):''}</span></div>
   <div class="row" style="margin-top:12px;gap:8px"><button class="b grow" id="ksv">Enregistrer</button><button class="b p grow" id="kenv">📩 Enregistrer et envoyer</button></div></div>`;
   app.innerHTML=h;
+  const suiviPhotos=async()=>(await by('photos','c',c.id)).filter(x=>x.comment&&!/^Étiquette machine|^Relevé –/.test(x.comment)).sort((a,b)=>a.date-b.date).map(x=>`- ${dFr(x.date)} · ${x.cat}${x.statut?' · '+ST[x.statut]+(x.faitLe&&x.statut==='oui'?' (corrigé le '+dFr(x.faitLe)+')':''):''} : ${x.comment}`).join('\n');
+  if(k.suivi==null)$('#ksu').value=await suiviPhotos();
+  $('#ksr').onclick=async()=>{if($('#ksu').value.trim()&&!confirm('Remplacer le texte du suivi par les commentaires actuels des photos ?'))return;$('#ksu').value=await suiviPhotos()};
   const cv=$('#sg'),ctx=cv.getContext('2d');let vide=!k.sig,modif=false;
   const taille=()=>{const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;const old=(vide||!modif)?null:cv.toDataURL();cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#111';
    const src=old||k.sig;if(src){const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,r.width,r.height);im.src=src}};
@@ -296,7 +301,7 @@ V.chantier=async p=>{
   cv.onpointermove=e=>{if(!tr)return;const q=pt(e);ctx.beginPath();ctx.moveTo(...tr);ctx.lineTo(...q);ctx.stroke();tr=q};
   cv.onpointerup=cv.onpointercancel=()=>{tr=null};
   $('#sgc').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);vide=true;modif=true;$('#sgh').textContent='Signez ici avec le doigt'};
-  const lire=()=>({civ:$('#kc').value.trim(),nom:$('#kn').value.trim(),prenom:$('#kp').value.trim(),fonction:$('#kf').value.trim(),mail:$('#km').value.trim(),com:$('#kco').value.trim(),
+  const lire=()=>({civ:$('#kc').value.trim(),nom:$('#kn').value.trim(),prenom:$('#kp').value.trim(),fonction:$('#kf').value.trim(),mail:$('#km').value.trim(),suivi:$('#ksu').value.trim(),com:$('#kco').value.trim(),
    sig:vide?'':(modif?(()=>{const o=document.createElement('canvas');o.width=600;o.height=Math.round(600*cv.height/cv.width);const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,o.height);g.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.85)})():k.sig),
    date:vide?0:(modif?Date.now():k.date)});
   const sauve=async()=>{const y=await get('chantiers',c.id);y.signe=lire();y.maj=Date.now();await put('chantiers',y);return y};
@@ -635,8 +640,11 @@ async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf
  y+=3;pdf.setDrawColor(11,93,99);pdf.setLineWidth(.8);pdf.line(M,y,PW-M,y);y+=6;
  txt('Client présent',{b:1,s:13,c:[11,93,99]});y+=2;
  ligne('Nom',[k.civ,k.nom&&k.nom.toUpperCase(),k.prenom].filter(Boolean).join(' '));ligne('Fonction',k.fonction);ligne('Mail',k.mail);
+ if(k.suivi){y+=4;txt("Suivi de l'intervention",{b:1,s:13,c:[11,93,99]});y+=2;for(const l of k.suivi.split('\n')){if(y>250){pdf.addPage();y=M}txt(l,{s:10})}}
+ if(y>215){pdf.addPage();y=M}
  y+=4;txt('Commentaires du client',{b:1,s:13,c:[11,93,99]});y+=2;
  const y0=y;txt(k.com||'Aucun commentaire.',{x:M+3,w:CW-6});pdf.setDrawColor(221,227,227);pdf.setLineWidth(.3);pdf.rect(M,y0-2,CW,Math.max(y-y0+4,22));y=Math.max(y+4,y0+24);
+ if(y>215){pdf.addPage();y=M}
  y+=4;txt('Signature du client',{b:1,s:13,c:[11,93,99]});y+=2;
  pdf.rect(M,y,95,48);if(k.sig){const im=await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=k.sig});let w=91,h=w*im.height/im.width;if(h>44){h=44;w=h*im.width/im.height}pdf.addImage(k.sig,'JPEG',M+2,y+2,w,h)}
  else{pdf.setFontSize(10);pdf.setTextColor(150);pdf.text('Non signé',M+4,y+8)}
@@ -1043,10 +1051,39 @@ async function pousser(){
   const nom=fic[n](x.id);ET[cid+'/'+nom]=await envoi(cid,nom,JSON.stringify(m),'application/json');
   const y=await get(n,x.id);if(y&&y.maj===x.maj&&y.dirty===x.dirty){Object.assign(y,{dirty:0,blobUp:x.blobUp,audioUp:x.audioUp,refUp:x.refUp});await put(n,y,true)}}
 }
+
+/* ---------- Dossiers lisibles sur OneDrive : ACTEIS Chantier/Dossiers/<n° – nom>/ ---------- */
+const LISIBLE='Dossiers';
+const nomOD=t=>String(t||'').replace(/[\\/:*?"<>|#%]+/g,'-').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'').slice(0,90)||'Sans nom';
+const dirLisible=c=>nomOD([c.ref,c.nom].filter(Boolean).join(' - '));
+const PL=(...s)=>'/me/drive/root:/'+[DOSSIER,LISIBLE,...s].map(encodeURIComponent).join('/')+':';
+const nomPhoto=x=>nomOD(`${dIso(x.date)} ${x.cat||'Photo'}${x.comment?' - '+x.comment.slice(0,40):''} ${x.id.slice(-4)}`)+'.jpg';
+function ficheTexte(c,ps,rs,cf){const L=[];const t=(a,b)=>{if(b)L.push(a+' : '+b)};
+ L.push(dirLisible(c).toUpperCase(),'');t('Chantier / intervention',c.nom);t("N° d'intervention",c.ref);t('Type',c.type);t('Client / site',c.client);t('Adresse',c.adresse);t('Mail client',c.mail);t('Copie',c.mailCc);t('Technicien',cf.tech);
+ const k=c.signe;if(k&&(k.nom||k.com||k.suivi)){L.push('','CLIENT');t('Nom',[k.civ,k.nom,k.prenom].filter(Boolean).join(' '));t('Fonction',k.fonction);t('Mail',k.mail);if(k.suivi)L.push('Suivi de l\'intervention :',k.suivi);t('Commentaires du client',k.com);if(k.sig)L.push('Signé le '+dFr(k.date))}
+ if((c.machines||[]).length){L.push('','MACHINES');for(const m of c.machines){L.push('- '+[m.repere,m.marque,m.modele,m.puissance,m.serie&&'n° '+m.serie,m.annee].filter(Boolean).join(' · '));for(const r of m.releves||[])L.push('    '+dFr(r.date)+' · '+[r.intitule,[r.valeur,r.unite].filter(Boolean).join(' ')].filter(Boolean).join(' : '))}}
+ L.push('','PHOTOS ('+ps.length+')');for(const x of ps)L.push(`- ${dFr(x.date)} · ${x.cat}${x.statut?' · '+ST[x.statut]:''}${x.faitLe?' (corrigé le '+dFr(x.faitLe)+')':''} · ${x.comment||'—'}  [Photos/${nomPhoto(x)}]`);
+ if(rs.length){L.push('','RÉUNIONS');for(const r of rs){L.push('- '+dFr(r.date)+' '+hFr(r.date)+' · '+r.titre+(r.meneur?' · meneur '+r.meneur:''));if(r.notes)L.push('    Notes : '+r.notes);for(const m of r.marqueurs||[])L.push('    ['+dur(m.t||0)+'] '+(m.note||''))}}
+ L.push('','Mis à jour le '+dFr(Date.now())+' à '+hFr(Date.now())+' par ACTEIS Chantier.');return L.join('\r\n')}
+async function miroir(){const M=(await get('reglages','miroir'))?.v||{};const cf=await conf();let n=0;
+ for(const c of await all('chantiers')){const e=M[c.id]=M[c.id]||{ph:{},doc:{}};const dir=dirLisible(c);
+  if(e.dir&&e.dir!==dir){try{const r=await g(PL(e.dir));if(r.ok){const it=await r.json();await g('/me/drive/items/'+it.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:dir})})}}catch(x){console.warn('renommage',x)}}
+  e.dir=dir;
+  const ps=(await by('photos','c',c.id)).sort((a,b)=>a.date-b.date),rs=(await by('reunions','c',c.id)).sort((a,b)=>a.date-b.date);
+  for(const x of ps){const nm=nomPhoto(x),sg=nm+'|'+sig(x.blob);if(!x.blob||e.ph[x.id]===sg)continue;
+   if(e.ph[x.id]){const old=e.ph[x.id].split('|')[0];if(old!==nm)try{await g(PL(dir,'Photos',old),{method:'DELETE'})}catch(_){}}
+   await g(PL(dir,'Photos',nm)+'/content',{method:'PUT',headers:{'Content-Type':'image/jpeg'},body:x.blob});e.ph[x.id]=sg;n++}
+  for(const id of Object.keys(e.ph))if(!ps.find(x=>x.id===id)){try{await g(PL(dir,'Photos',e.ph[id].split('|')[0]),{method:'DELETE'})}catch(_){}delete e.ph[id]}
+  for(const d of await by('docs','c',c.id)){const sg=d.nom+'|'+d.blob.size;if(e.doc[d.id]===sg)continue;
+   await g(PL(dir,'Documents',nomOD(d.nom.replace(/\.[^.]+$/,''))+(d.nom.match(/\.[^.]+$/)||[''])[0])+'/content',{method:'PUT',headers:{'Content-Type':d.blob.type||'application/octet-stream'},body:d.blob});e.doc[d.id]=sg;n++}
+  const fiche=ficheTexte(c,ps,rs,cf);const fs=fiche.length+':'+fiche.replace(/Mis à jour le.*$/,'').split('').reduce((a,ch)=>(a*31+ch.charCodeAt(0))|0,0);
+  if(e.fiche!==fs){await g(PL(dir,'Fiche du dossier.txt')+'/content',{method:'PUT',headers:{'Content-Type':'text/plain;charset=utf-8'},body:new Blob(['\ufeff'+fiche],{type:'text/plain'})});e.fiche=fs;n++}
+  await put('reglages',{k:'miroir',v:M})}
+ return n}
 async function telecharge(item){const r=await fetch(item['@microsoft.graph.downloadUrl']);if(!r.ok)throw new Error('téléchargement '+r.status);return r}
 async function tirer(){
  let chg=0;
- const dossiers=(await liste()).filter(i=>i.folder);
+ const dossiers=(await liste()).filter(i=>i.folder&&i.name!==LISIBLE);
  for(const d of dossiers){
   const cid=d.name,items=await liste(cid),parNom=Object.fromEntries(items.map(i=>[i.name,i]));
   const jsons=items.filter(i=>i.name.endsWith('.json')).sort((a,b)=>(a.name==='chantier.json'?-1:0)-(b.name==='chantier.json'?-1:0));
@@ -1077,7 +1114,7 @@ async function synchro(manuel){
  if(!compte()){badge('Se connecter');if(manuel)connexion();return}
  if(!navigator.onLine){badge('Hors ligne');if(manuel)toast('Pas de réseau : synchronisation au retour du réseau');return}
  etat.run=1;badge('Synchro…');
- try{ET=await etags();await pousser();const chg=await tirer();await put('reglages',{k:'etags',v:ET});
+ try{ET=await etags();await pousser();const chg=await tirer();await put('reglages',{k:'etags',v:ET});try{badge('Dossiers…');await miroir()}catch(e){console.warn('miroir',e)}
   etat.der=Date.now();badge('À jour','Dernière synchro '+hFr(etat.der));
   if(chg&&['home','chantier'].includes(cur.v)&&!REC.mr)render();if(manuel)toast(chg?chg+' élément(s) reçu(s)':'Tout est à jour');
  }catch(e){console.warn(e);if(ET)try{await put('reglages',{k:'etags',v:ET})}catch(_){}
