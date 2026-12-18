@@ -95,6 +95,8 @@ const civLong=v=>CIV[String(v||'').trim()]||String(v||'').trim();
 const salut=k=>{k=k||{};const c=civLong(k.civ);return c&&k.nom?c+' '+k.nom:c||(k.nom?'Madame, Monsieur':'Madame, Monsieur')};
 const appel=k=>{const c=civLong((k||{}).civ);return c&&/^(Monsieur|Madame|Mademoiselle|Docteur|Maître|Professeur)$/.test(c)?c:'Madame, Monsieur'};
 const signature=cf=>`${cf.tech||''}${cf.tech?'\n':''}ACTEIS ENR\n${SOC.adr}\n${SOC.mail}`;
+const PREVOIR=['Remplacement batteries','Condensateurs DC','Condensateurs AC','Ventilateurs','Carte d\'alimentation'];
+const prevoirTxt=c=>{const p=c.prevoir;if(!p||!p.on||!(p.items||[]).length)return '';return p.items.map(x=>x==='Autres'?'Autres'+(p.autre?' : '+p.autre:''):x).join(', ')};
 const MAIL_DEVIS='acteis@acteis-enr.fr';
 const TYPES=['Chantier','Dépannage','Maintenance préventive','Expertise','Remplacement de pièces','Remplacement batteries','Mise en service','Visite technique','Mesures / analyse réseau','Audit'];
 const dFr=t=>{const d=new Date(t);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()};
@@ -340,10 +342,18 @@ V.chantier=async p=>{
    <div class="grow" style="min-width:0"><div>${stBadge(x)} <span class="tag ${esc(x.cat)}">${esc(x.cat)}</span></div><div style="margin:4px 0">${esc(x.comment||'— sans commentaire —')}</div>
    <div class="mut">${corr?'Corrigé le '+dFr(x.faitLe)+' · relevé le '+dFr(x.date):'Relevé le '+dFr(x.date)}</div>
    <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">${corr?`<button type="button" class="b" data-ann="${esc(x.id)}" style="min-height:38px">Annuler</button>`:`<button type="button" class="b p" data-fait="${esc(x.id)}" style="min-height:38px">✓ Fait</button><button type="button" class="b" data-cor="${esc(x.id)}" style="min-height:38px">📷 Photo de la correction</button><button type="button" class="b" data-mod="${esc(x.id)}" style="min-height:38px">Modifier</button>`}</div></div></div>`;
+  const pv=c.prevoir||{};
+  h+=`<div class="card" style="padding:12px"><div class="chk" style="margin:0"><input type="checkbox" id="pvOn" ${pv.on?'checked':''}><label for="pvOn" style="margin:0;color:inherit;font-weight:700;font-size:17px">Prévoir</label></div>
+   <div id="pvZ" style="${pv.on?'':'display:none'};margin-top:8px">${PREVOIR.map((x,i)=>`<div class="chk"><input type="checkbox" class="pvx" value="${esc(x)}" id="pv${i}" ${(pv.items||[]).includes(x)?'checked':''}><label for="pv${i}" style="margin:0;color:inherit">${esc(x)}</label></div>`).join('')}
+   <div class="chk"><input type="checkbox" class="pvx" value="Autres" id="pvA" ${(pv.items||[]).includes('Autres')?'checked':''}><label for="pvA" style="margin:0;color:inherit">Autres</label></div>
+   <input id="pvT" placeholder="Préciser (ex. contacteur bypass, self d'entrée…)" value="${esc(pv.autre||'')}" style="${(pv.items||[]).includes('Autres')?'':'display:none'}"></div></div>`;
   h+=`<p class="mut">Tout ce qui a été marqué « Pas fait », toutes visites confondues. Quand c'est réglé, touchez « Fait », ou prenez une photo de la correction : la ligne passe alors en « Fait » toute seule.</p>`;
   h+=ko.length?jours.map(d=>`<h3 style="margin:14px 0 6px;color:var(--pri)">Visite du ${esc(jourFr(ko.find(x=>dIso(x.date)===d).date))}</h3>`+ko.filter(x=>dIso(x.date)===d).map(x=>carte(x)).join('')).join(''):'<div class="card"><p class="ok" style="margin:0"><b>✓ Rien en attente</b> : tout ce qui était « Pas fait » a été réglé.</p></div>';
   if(ok.length)h+=`<h3 style="margin:18px 0 6px">Corrigé récemment</h3>`+ok.map(x=>carte(x,1)).join('');
   app.innerHTML=h;
+  const pvSave=async()=>{const y=await get('chantiers',c.id);y.prevoir={on:$('#pvOn').checked,items:[...app.querySelectorAll('.pvx:checked')].map(e=>e.value),autre:$('#pvT').value.trim()};y.maj=Date.now();await put('chantiers',y)};
+  $('#pvOn').onchange=()=>{$('#pvZ').style.display=$('#pvOn').checked?'':'none';pvSave()};
+  app.querySelectorAll('.pvx').forEach(e=>e.onchange=()=>{$('#pvT').style.display=$('#pvA').checked?'':'none';if($('#pvA').checked&&e.id==='pvA')$('#pvT').focus();pvSave()});$('#pvT').onchange=pvSave;
   for(const x of [...ko,...ok]){const i=app.querySelector(`img[data-k="${CSS.escape(x.id)}"]`);i.src=URL.createObjectURL(x.thumb||x.blob);i.onclick=()=>visionneuse([x],0)}
   const marque=async(id,v)=>{const x=await get('photos',id);if(!x)return;x.statut=v?'oui':'non';if(v)x.faitLe=Date.now();else delete x.faitLe;await put('photos',x);c.maj=Date.now();await put('chantiers',c);render()};
   app.querySelectorAll('[data-fait]').forEach(b=>b.onclick=()=>marque(b.dataset.fait,1));
@@ -427,7 +437,7 @@ V.chantier=async p=>{
    const jc=[...app.querySelectorAll('.jx:checked')].map(e=>e.value).sort();const fr=d=>{const [y,m,j]=d.split('-');return j+'/'+m+'/'+y};
    const dInt=jc.length?(jc.length===1?fr(jc[0]):fr(jc[0])+' au '+fr(jc[jc.length-1])):dFr(Date.now());
    const sujet=`Demande de devis de régularisation – ${[c.client,c.nom,c.type,dInt].filter(Boolean).join(' – ')}`;
-   const corps=`Bonjour,\n\nMerci de faire un devis de régularisation pour l'intervention suivante :\n\n${[['Client',c.client],['Chantier',c.nom],['Date d\'intervention',dInt],['Type d\'intervention',c.type],['Adresse',c.adresse],['N° d\'affaire / commande',c.ref],['Technicien',cf.tech]].filter(r=>r[1]).map(([k,v])=>'- '+k+' : '+v).join('\n')}${(()=>{const k=c.signe||{};const qui=[civLong(k.civ),k.prenom,k.nom].filter(Boolean).join(' ');const L=[['Contact sur site',[qui,k.fonction].filter(Boolean).join(' – ')],['Mail du contact',k.mail],['Envoyer le devis à',[c.mail,k.mail&&k.mail!==c.mail?k.mail:''].filter(Boolean).join(', ')],['En copie',c.mailCc]].filter(r=>r[1]);return L.length?'\n\nContact et destinataires du devis :\n'+L.map(([x,v])=>'- '+x+' : '+v).join('\n'):''})()}${$('#dvT').value.trim()?'\n\nÀ chiffrer :\n'+$('#dvT').value.trim():''}\n\nCordialement,\n${cf.tech||''}`;
+   const corps=`Bonjour,\n\nMerci de faire un devis de régularisation pour l'intervention suivante :\n\n${[['Client',c.client],['Chantier',c.nom],['Date d\'intervention',dInt],['Type d\'intervention',c.type],['Adresse',c.adresse],['N° d\'affaire / commande',c.ref],['Technicien',cf.tech]].filter(r=>r[1]).map(([k,v])=>'- '+k+' : '+v).join('\n')}${(()=>{const k=c.signe||{};const qui=[civLong(k.civ),k.prenom,k.nom].filter(Boolean).join(' ');const L=[['Contact sur site',[qui,k.fonction].filter(Boolean).join(' – ')],['Mail du contact',k.mail],['Envoyer le devis à',[c.mail,k.mail&&k.mail!==c.mail?k.mail:''].filter(Boolean).join(', ')],['En copie',c.mailCc]].filter(r=>r[1]);return (prevoirTxt(c)?'\n\nÀ prévoir : '+prevoirTxt(c):'')+(L.length?'\n\nContact et destinataires du devis :\n'+L.map(([x,v])=>'- '+x+' : '+v).join('\n'):'')})()}${$('#dvT').value.trim()?'\n\nÀ chiffrer :\n'+$('#dvT').value.trim():''}\n\nCordialement,\n${cf.tech||''}`;
    if($('#dvP').checked){const jj=[...app.querySelectorAll('.jx:checked')].map(e=>e.value);if(!jj.length)return toast('Cochez au moins un jour pour le rapport PDF');
     const r=await creerRapport(c,jj,'pdf');if(!r)return;toast('Destinataire à choisir : '+MAIL_DEVIS,6000);await envoyer([r.file],sujet,corps,MAIL_DEVIS)}
    else location.href='mailto:'+MAIL_DEVIS+'?subject='+encodeURIComponent(sujet)+'&body='+encodeURIComponent(corps)}catch(e){console.error(e);toast('Mail impossible : '+e.message,6000)}};
@@ -544,6 +554,7 @@ async function creerRapport(c,jours,format,ids,complet){
  if(!jours.length)return toast('Cochez au moins un jour');
  const cf=await conf();
  const ps=(await by('photos','c',c.id)).filter(x=>ids?ids.includes(x.id):jours.includes(dIso(x.date))&&x.rapport!==false).sort((a,b)=>a.date-b.date);
+ const koR=(await by('photos','c',c.id)).filter(x=>x.statut==='non').sort((a,b)=>a.date-b.date);const pvR=prevoirTxt(c);
  const rs=ids?[]:(await by('reunions','c',c.id)).filter(x=>jours.includes(dIso(x.date))).sort((a,b)=>a.date-b.date);
  if(!ps.length&&!rs.length)return toast('Ni photo ni réunion ces jours-là');
  const reuLignes=r=>{const L=[['Date',dFr(r.date)+' '+hFr(r.date)+(r.duree?' – durée '+dur(r.duree):'')],['Lieu',r.lieu],['Meneur',r.meneur],['Participants',(r.participants||[]).join(', ')],['Ordre du jour',r.ordre],['Notes',r.notes]].filter(x=>x[1]);return L};
@@ -577,6 +588,9 @@ async function creerRapport(c,jours,format,ids,complet){
      new D.Paragraph({spacing:{before:80,after:120},shading:{type:D.ShadingType.CLEAR,fill:stc[2],color:'auto'},children:[new D.TextRun({text:' '+(x.statut==='oui'?'✓ ':x.statut==='non'?'✗ ':'')+stc[0]+' ',bold:true,color:stc[1],size:26})]}),
      P(x.comment||'—'),...(x.gps?[P('GPS : '+x.gps.join(', '),{color:'5B6670',size:18})]:[])],48)]})]}));
    enfants.push(new D.Paragraph({text:''}))}
+  if(koR.length||pvR){enfants.push(new D.Paragraph({heading:D.HeadingLevel.HEADING_1,spacing:{before:300},children:[new D.TextRun({text:'À faire / à prévoir',color:'0B5D63'})]}));
+   if(pvR)enfants.push(new D.Paragraph({spacing:{after:120},children:[new D.TextRun({text:'À prévoir : ',bold:true}),new D.TextRun(pvR)]}));
+   if(koR.length){enfants.push(P(`Points restant à faire (${koR.length})`,{bold:true,color:'C8102E'}));koR.forEach(x=>enfants.push(new D.Paragraph({bullet:{level:0},children:[new D.TextRun(`${dFr(x.date)} · ${x.cat} : ${x.comment||'—'}`)]})))}}
   if(rs.length){enfants.push(new D.Paragraph({heading:D.HeadingLevel.HEADING_1,spacing:{before:300},pageBreakBefore:ps.length>0,children:[new D.TextRun({text:`Réunions (${rs.length})`,color:'0B5D63'})]}));
    for(const r of rs){enfants.push(new D.Paragraph({heading:D.HeadingLevel.HEADING_2,spacing:{before:200},children:[new D.TextRun({text:r.titre||'Réunion',color:'0B5D63'})]}));
     enfants.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:reuLignes(r).map(([k,v])=>new D.TableRow({children:[cel([P(k,{bold:true})],25,'E3F1F1'),cel(String(v).split('\n').map(t=>P(t)),75)]}))}));
@@ -610,6 +624,8 @@ async function creerRapport(c,jours,format,ids,complet){
    pdf.setFillColor(...st[2]);pdf.rect(xt,y,30,7,'F');txt(st[0],{b:1,x:xt+2,w:28,c:st[1],nob:1});y+=3;
    txt(x.comment||'-',{x:xt,w:wt,nob:1});if(x.gps)txt('GPS : '+x.gps.join(', '),{x:xt,w:wt,s:8,c:[91,102,112],nob:1});
    y=Math.max(y,y0+H)+5;pdf.setDrawColor(221,227,227);pdf.setLineWidth(0.2);pdf.line(M,y-2.5,PW-M,y-2.5)}
+  if(!complet&&(koR.length||pvR)){saut(20);y+=4;txt('À faire / à prévoir',{b:1,s:14,c:[11,93,99]});y+=2;if(pvR){txt('À prévoir : '+pvR,{b:1});y+=2}
+   if(koR.length){txt(`Points restant à faire (${koR.length})`,{b:1,c:[200,16,46]});koR.forEach(x=>txt(`- ${dFr(x.date)} · ${x.cat} : ${x.comment||'-'}`,{x:M+3,w:CW-3}))}}
   if(rs.length){if(ps.length){pdf.addPage();y=M}txt(`Réunions (${rs.length})`,{b:1,s:14,c:[11,93,99]});y+=2;
    for(const r of rs){saut(20);y+=2;txt(r.titre||'Réunion',{b:1,s:12,c:[11,93,99]});y+=1;
     for(const [k,v] of reuLignes(r)){const y0=y;txt(k,{b:1,w:34});const h1=y-y0;y=y0;txt(v,{x:M+36,w:CW-36});y=Math.max(y,y0+h1)+0.6}
@@ -618,7 +634,7 @@ async function creerRapport(c,jours,format,ids,complet){
     y+=3}}
   if(complet){const sec=t=>{pdf.addPage();y=M;txt(t,{b:1,s:14,c:[11,93,99]});y+=3};
    const ko=(await by('photos','c',c.id)).filter(x=>x.statut==='non').sort((a,b)=>a.date-b.date);
-   sec(`Points restant à faire (${ko.length})`);if(!ko.length)txt('Aucun point en attente.');
+   sec(`Points restant à faire (${ko.length})`);if(prevoirTxt(c)){txt('À prévoir : '+prevoirTxt(c),{b:1});y+=3}if(!ko.length)txt('Aucun point en attente.');
    for(const x of ko){const im=await imgInfo(x.blob,600);let W=45,H=W*im.h/im.w;if(H>45){H=45;W=H*im.w/im.h}saut(H+4);const y0=y;pdf.addImage(u8(im.buf),'JPEG',M,y,W,H);const xt=M+W+5,wt=CW-W-5;txt(`Relevé le ${dFr(x.date)} · ${x.cat}`,{b:1,x:xt,w:wt,nob:1});txt(x.comment||'-',{x:xt,w:wt,nob:1});y=Math.max(y,y0+H)+4}
    const ms=c.machines||[];if(ms.length){sec(`Machines (${ms.length})`);
     for(const m of ms){saut(30);y+=2;txt(m.repere||'Machine',{b:1,s:12,c:[11,93,99]});
@@ -655,6 +671,9 @@ async function creerRapport(c,jours,format,ids,complet){
   sy.getRow(1).eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}}});
   for(const d of jours.slice().sort()){const jj=ps.filter(y=>dIso(y.date)===d);if(!jj.length)continue;const o=jj.filter(y=>y.statut==='oui').length,k=jj.filter(y=>y.statut==='non').length;sy.addRow([jourFr(jj[0].date),jj.length,o,k,jj.length-o-k])}
   sy.addRow(['Total',ps.length,nOui,nNon,nNp]).font={bold:true};
+  if(koR.length||pvR){const wa=wb.addWorksheet('À faire');wa.columns=[{header:'Date relevé',width:14},{header:'Catégorie',width:14},{header:'À faire',width:80}];
+   wa.getRow(1).eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}}});
+   if(pvR)wa.addRow(['','À prévoir',pvR]).font={bold:true};koR.forEach(x=>wa.addRow([dFr(x.date),x.cat,x.comment||'—']))}
   if(rs.length){const wr=wb.addWorksheet('Réunions');wr.columns=[{width:22},{width:24},{width:90}];
    const t=wr.getRow(1);t.values=['Réunion','Élément','Contenu'];t.eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}}});
    for(const r of rs){const add=(k,v,b)=>{const row=wr.addRow([r.titre||'Réunion',k,v]);row.alignment={vertical:'top',wrapText:true};if(b)row.getCell(2).font={bold:true}};
@@ -679,6 +698,7 @@ async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf
  ligne('Nom',[k.civ,k.nom&&k.nom.toUpperCase(),k.prenom].filter(Boolean).join(' '));ligne('Fonction',k.fonction);ligne('Mail',k.mail);
  if((c.machines||[]).length){y+=4;txt((c.machines.length>1?'Machines':'Machine')+' concernée'+(c.machines.length>1?'s':''),{b:1,s:13,c:[11,93,99]});y+=1;
   for(const mm of c.machines){if(y>255){pdf.addPage();y=M}y+=1.5;txt(mm.repere||'Machine',{b:1,s:10.5});txt([mm.marque,mm.modele,mm.puissance,mm.serie&&'N° de série '+mm.serie,mm.annee&&'mise en service '+mm.annee].filter(Boolean).join(' · ')||'-',{s:9.5,x:M+3,w:CW-3});if(mm.notes)txt(mm.notes,{s:9.5,x:M+3,w:CW-3,c:[91,102,112]})}}
+ if(prevoirTxt(c)){y+=4;txt('À prévoir',{b:1,s:13,c:[11,93,99]});y+=1;txt(prevoirTxt(c))}
  if(k.suivi){y+=4;txt("Suivi de l'intervention",{b:1,s:13,c:[11,93,99]});y+=2;for(const l of k.suivi.split('\n')){if(y>250){pdf.addPage();y=M}txt(l,{s:10})}}
  if(y>215){pdf.addPage();y=M}
  y+=4;txt('Commentaires du client',{b:1,s:13,c:[11,93,99]});y+=2;
@@ -1131,6 +1151,7 @@ const nomPhoto=x=>nomOD(`${dIso(x.date)} ${x.cat||'Photo'}${x.comment?' - '+x.co
 function ficheTexte(c,ps,rs,cf){const L=[];const t=(a,b)=>{if(b)L.push(a+' : '+b)};
  L.push(dirLisible(c).toUpperCase(),'');t('Chantier / intervention',c.nom);t("N° d'intervention",c.ref);t('Type',c.type);t('Client / site',c.client);t('Adresse',c.adresse);t('Mail client',c.mail);t('Copie',c.mailCc);t('Technicien',cf.tech);
  const k=c.signe;if(k&&(k.nom||k.com||k.suivi)){L.push('','CLIENT');t('Nom',[k.civ,k.nom,k.prenom].filter(Boolean).join(' '));t('Fonction',k.fonction);t('Mail',k.mail);if(k.suivi)L.push('Suivi de l\'intervention :',k.suivi);t('Commentaires du client',k.com);if(k.sig)L.push('Signé le '+dFr(k.date))}
+ if(prevoirTxt(c))L.push('','À PRÉVOIR : '+prevoirTxt(c));
  if((c.machines||[]).length){L.push('','MACHINES');for(const m of c.machines){L.push('- '+[m.repere,m.marque,m.modele,m.puissance,m.serie&&'n° '+m.serie,m.annee].filter(Boolean).join(' · '));for(const r of m.releves||[])L.push('    '+dFr(r.date)+' · '+[r.intitule,[r.valeur,r.unite].filter(Boolean).join(' ')].filter(Boolean).join(' : '))}}
  L.push('','PHOTOS ('+ps.length+')');for(const x of ps)L.push(`- ${dFr(x.date)} · ${x.cat}${x.statut?' · '+ST[x.statut]:''}${x.faitLe?' (corrigé le '+dFr(x.faitLe)+')':''} · ${x.comment||'—'}  [Photos/${nomPhoto(x)}]`);
  if(rs.length){L.push('','RÉUNIONS');for(const r of rs){L.push('- '+dFr(r.date)+' '+hFr(r.date)+' · '+r.titre+(r.meneur?' · meneur '+r.meneur:''));if(r.notes)L.push('    Notes : '+r.notes);for(const m of r.marqueurs||[])L.push('    ['+dur(m.t||0)+'] '+(m.note||''))}}
