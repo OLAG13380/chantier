@@ -215,6 +215,7 @@ V.editChantier=async p=>{
  if(p.id)$('#sup').onclick=async()=>{if(await supprChantier(p.id))history.go(-2)};
 };
 
+let SELP={cid:null,ids:new Set()};
 let photoChantier=null,corrigeDe=null,etiquetteDe=null,releveDe=null;
 V.chantier=async p=>{
  const c=await get('chantiers',p.id);if(!c)return nav('home',{},true);
@@ -225,17 +226,23 @@ V.chantier=async p=>{
  let h=`<div class="mut" style="margin-bottom:10px">${esc([c.type,c.client,c.adresse,c.ref&&('Affaire '+c.ref),c.mail&&('✉ '+c.mail),c.mailCc&&('copie '+c.mailCc)].filter(Boolean).join(' · '))} <a href="#" id="ed">modifier</a> · <a href="#" id="supC">supprimer</a></div>`+T;
  if(tab==='photos'){
   const ps=(await by('photos','c',c.id)).sort((a,b)=>a.date-b.date);
-  h+=`<div class="grid">${ps.map(x=>`<div class="ph" data-id="${esc(x.id)}"><img alt="" data-k="${esc(x.id)}"><div><span class="tag ${esc(x.cat)}">${esc(x.cat)}</span>${stBadge(x)}<br>${esc(x.comment||'— sans commentaire —')}</div></div>`).join('')||'<p class="mut">Aucune photo. Utilisez « Photo » en bas.</p>'}</div>
-  <div style="height:80px"></div><div class="fab"><button class="b" id="gal">Galerie</button><button class="b p" id="cam">Photo</button></div>`;
+  const selOn=SELP.cid===c.id;
+  h+=ps.length?`<div class="row" style="margin-bottom:8px;gap:8px">${selOn?`<b class="grow">${SELP.ids.size} photo(s) choisie(s)</b><button type="button" class="b" id="sTout" style="min-height:40px">Tout</button><button type="button" class="b" id="sRien" style="min-height:40px">Aucune</button>`:`<span class="grow mut">${ps.length} photo(s)</span><button type="button" class="b" id="sOn" style="min-height:40px">☑ Choisir des photos à envoyer</button>`}</div>`:'';
+  h+=`<div class="grid">${ps.map((x,n)=>`<div class="ph" data-id="${esc(x.id)}" style="position:relative${selOn&&SELP.ids.has(x.id)?';outline:3px solid var(--pri)':''}">${selOn?`<span style="position:absolute;top:6px;left:6px;width:30px;height:30px;border-radius:50%;background:${SELP.ids.has(x.id)?'var(--pri)':'#fffc'};color:#fff;border:2px solid var(--pri);display:flex;align-items:center;justify-content:center;font-weight:700">${SELP.ids.has(x.id)?[...SELP.ids].indexOf(x.id)+1:''}</span>`:''}<span style="position:absolute;top:6px;right:6px;background:#0008;color:#fff;font-size:12px;padding:1px 6px;border-radius:8px">${n+1}</span><img alt="" data-k="${esc(x.id)}"><div><span class="tag ${esc(x.cat)}">${esc(x.cat)}</span>${stBadge(x)}<br>${esc(x.comment||'— sans commentaire —')}</div></div>`).join('')||'<p class="mut">Aucune photo. Utilisez « Photo » en bas.</p>'}</div>
+  <div style="height:80px"></div><div class="fab">${selOn?`<button class="b" id="sOff">Annuler</button><button class="b p" id="sEnv" ${SELP.ids.size?'':'disabled'}>📩 Envoyer (${SELP.ids.size})</button>`:`<button class="b" id="gal">Galerie</button><button class="b p" id="cam">Photo</button>`}</div>`;
   app.innerHTML=h;
   for(const x of ps){const i=app.querySelector(`img[data-k="${CSS.escape(x.id)}"]`);i.src=URL.createObjectURL(x.thumb||x.blob)}
-  app.querySelectorAll('.ph').forEach((d,i)=>d.onclick=()=>visionneuse(ps,i));
-  photoChantier=c.id;$('#cam').onclick=()=>$('#fCam').click();$('#gal').onclick=()=>$('#fGal').click();
+  if(selOn){app.querySelectorAll('.ph').forEach(d=>d.onclick=()=>{const id=d.dataset.id;SELP.ids.has(id)?SELP.ids.delete(id):SELP.ids.add(id);render()});
+   $('#sTout').onclick=()=>{ps.forEach(x=>SELP.ids.add(x.id));render()};$('#sRien').onclick=()=>{SELP.ids.clear();render()};
+   $('#sOff').onclick=()=>{SELP={cid:null,ids:new Set()};render()};
+   $('#sEnv').onclick=()=>envoiSelection(c,[...SELP.ids])}
+  else{app.querySelectorAll('.ph').forEach((d,i)=>d.onclick=()=>visionneuse(ps,i));if($('#sOn'))$('#sOn').onclick=()=>{SELP={cid:c.id,ids:new Set()};render()};
+  photoChantier=c.id;$('#cam').onclick=()=>$('#fCam').click();$('#gal').onclick=()=>$('#fGal').click()}
  }else if(tab==='machines'){
   const ms=c.machines||[];
   h+=`<p class="mut">Les machines de ce dossier : plaque signalétique, puis relevés en photo (mesures, alarmes, autonomie). Elles s'échangent avec le rapport de maintenance Excel : « Exporter vers Excel » pour le PC, « Importer » pour reprendre la liste du PC.</p>
   ${ms.map((m,i)=>`<div class="card" style="padding:10px" data-m="${i}"><div class="row"><b class="grow">${esc(m.repere||'Machine '+(i+1))}</b><button type="button" class="del" data-ms="${i}" aria-label="Supprimer la machine">${POUBELLE}</button></div>
-   <div class="row" style="gap:10px;align-items:center;margin:4px 0 2px">${m.photoId?`<img data-et="${esc(m.photoId)}" alt="Étiquette" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none">`:''}<button type="button" class="b grow" data-etq="${i}" style="min-height:44px">📷 ${m.photoId?'Reprendre l\'étiquette':'Photo de l\'étiquette'}</button></div>
+   <div class="row" style="gap:10px;align-items:center;margin:4px 0 2px">${m.photoId?`<img data-et="${esc(m.photoId)}" alt="Étiquette" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none">`:''}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><button type="button" class="b" data-etq="${i}" style="min-height:44px">📷 ${m.photoId?'Reprendre l\'étiquette':'Photo de l\'étiquette'}</button><button type="button" class="b" data-etp="${i}" style="min-height:44px">🖼 Choisir dans les photos</button></div></div>
    ${MCH.map(([k,l,ph])=>`<label>${l}</label><input data-k="${k}" value="${esc(m[k]||'')}" placeholder="${ph}">`).join('')}
    <h3 style="margin:14px 0 4px;font-size:16px">Relevés : mesures et alarmes (${(m.releves||[]).length})</h3>
    ${(m.releves||[]).map((r,j)=>`<div data-r="${j}" style="border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;display:flex;gap:8px;align-items:flex-start">
@@ -244,7 +251,7 @@ V.chantier=async p=>{
      <div class="row" style="gap:6px"><input data-rk="valeur" value="${esc(r.valeur||'')}" placeholder="Valeur / libellé" class="grow" style="margin:0"><input data-rk="unite" list="rlUn" value="${esc(r.unite||'')}" placeholder="Unité" style="margin:0;width:80px;flex:none"></div>
      <div class="mut" style="font-size:12px;margin-top:4px">${dFr(r.date)}</div></div>
      <button type="button" class="del" data-rs="${j}" aria-label="Supprimer le relevé">${POUBELLE}</button></div>`).join('')}
-   <div class="row" style="gap:6px"><button type="button" class="b grow" data-rph="${i}" style="min-height:44px">📷 Relevé en photo</button><button type="button" class="b" data-rsp="${i}" style="min-height:44px">+ Sans photo</button></div></div>`).join('')||'<div class="card"><p class="mut" style="margin:0">Aucune machine pour l\'instant.</p></div>'}
+   <div class="row" style="gap:6px"><button type="button" class="b grow" data-rph="${i}" style="min-height:44px">📷 Relevé en photo</button><button type="button" class="b" data-rpk="${i}" style="min-height:44px" title="Choisir dans les photos">🖼</button><button type="button" class="b" data-rsp="${i}" style="min-height:44px">+ Sans photo</button></div></div>`).join('')||'<div class="card"><p class="mut" style="margin:0">Aucune machine pour l\'instant.</p></div>'}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b p grow" id="madd">+ Ajouter une machine</button></div>
   <div class="row" style="gap:8px;margin-top:8px"><button class="b grow" id="mexp" ${ms.length?'':'disabled'}>Exporter vers Excel</button><button class="b grow" id="mimp">Importer (Excel / CSV)</button></div>
   <input type="file" id="mfi" accept=".xlsx,.xlsm,.csv,.txt" hidden>
@@ -256,6 +263,8 @@ V.chantier=async p=>{
   $('#madd').onclick=async()=>{await maj(L=>L.push({id:uid(),repere:'Machine '+(L.length+1)}));render();setTimeout(()=>{const z=app.querySelectorAll('[data-m]');z[z.length-1]?.scrollIntoView({behavior:'smooth'})},100)};
   for(const m of ms)if(m.photoId){const im=app.querySelector(`img[data-et="${CSS.escape(m.photoId)}"]`);get('photos',m.photoId).then(x=>{if(x&&im){im.src=URL.createObjectURL(x.thumb||x.blob);im.onclick=()=>visionneuse([x],0)}else if(im)im.remove()})}
   app.querySelectorAll('[data-etq]').forEach(b=>b.onclick=()=>{photoChantier=c.id;etiquetteDe=+b.dataset.etq;$('#fCam').click()});
+  app.querySelectorAll('[data-etp]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.etp;const id=await choisirPhoto(c,'Étiquette de la machine');if(!id)return;const x=await get('photos',id);if(x){x.cat='Plaque';await put('photos',x)}await maj(L=>{L[i].photoId=id});toast('Étiquette associée');render()});
+  app.querySelectorAll('[data-rpk]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.rpk;const id=await choisirPhoto(c,'Photo du relevé');if(!id)return;const x=await get('photos',id);if(x&&x.cat!=='Plaque'){x.cat='Mesure';await put('photos',x)}await maj(L=>{L[i].releves=L[i].releves||[];L[i].releves.push({id:uid(),photoId:id,date:x?x.date:Date.now()})});toast('Relevé ajouté : saisissez l\'intitulé et la valeur');render()});
   app.querySelectorAll('[data-rph]').forEach(b=>b.onclick=()=>{photoChantier=c.id;releveDe=+b.dataset.rph;$('#fCam').click()});
   app.querySelectorAll('[data-rsp]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.rsp;await maj(L=>{L[i].releves=L[i].releves||[];L[i].releves.push({id:uid(),date:Date.now()})});render()});
   app.querySelectorAll('[data-r] input').forEach(inp=>inp.onchange=async()=>{const i=+inp.closest('[data-m]').dataset.m,j=+inp.closest('[data-r]').dataset.r;await maj(L=>{L[i].releves[j][inp.dataset.rk]=inp.value.trim()})});
@@ -504,11 +513,12 @@ async function rapport(c,aujourdhui,jpg){
 
 /* Rapport client Word / Excel */
 async function imgInfo(blob,max){const b=await reduire(blob,max);const bm=await createImageBitmap(b);const r={buf:await b.arrayBuffer(),w:bm.width,h:bm.height};bm.close&&bm.close();return r}
-async function creerRapport(c,jours,format){
+async function creerRapport(c,jours,format,ids){
+ if(ids){const sel=(await by('photos','c',c.id)).filter(x=>ids.includes(x.id));jours=[...new Set(sel.map(x=>dIso(x.date)))]}
  if(!jours.length)return toast('Cochez au moins un jour');
  const cf=await conf();
- const ps=(await by('photos','c',c.id)).filter(x=>jours.includes(dIso(x.date))&&x.rapport!==false).sort((a,b)=>a.date-b.date);
- const rs=(await by('reunions','c',c.id)).filter(x=>jours.includes(dIso(x.date))).sort((a,b)=>a.date-b.date);
+ const ps=(await by('photos','c',c.id)).filter(x=>ids?ids.includes(x.id):jours.includes(dIso(x.date))&&x.rapport!==false).sort((a,b)=>a.date-b.date);
+ const rs=ids?[]:(await by('reunions','c',c.id)).filter(x=>jours.includes(dIso(x.date))).sort((a,b)=>a.date-b.date);
  if(!ps.length&&!rs.length)return toast('Ni photo ni réunion ces jours-là');
  const reuLignes=r=>{const L=[['Date',dFr(r.date)+' '+hFr(r.date)+(r.duree?' – durée '+dur(r.duree):'')],['Lieu',r.lieu],['Meneur',r.meneur],['Participants',(r.participants||[]).join(', ')],['Ordre du jour',r.ordre],['Notes',r.notes]].filter(x=>x[1]);return L};
  const reuAnnot=r=>(r.marqueurs||[]).filter(m=>m.note||m.t!=null).map(m=>`[${dur(m.t||0)}] ${m.note||'(repère sans texte)'}`);
@@ -667,9 +677,30 @@ async function machinesImport(c,f){let rows=[];
  for(const o of rows){const ex=o.serie&&y.machines.find(m=>m.serie&&m.serie.replace(/\s/g,'').toUpperCase()===o.serie.replace(/\s/g,'').toUpperCase());
   if(ex)Object.assign(ex,o);else y.machines.push({id:uid(),...o,repere:o.repere||'Machine '+(y.machines.length+1)});n++}
  y.maj=Date.now();await put('chantiers',y);return n}
-async function rapportClient(c,jours,format){
- try{const r=await creerRapport(c,jours,format);if(!r)return;const {file,periode,ps,nOui,nNon,rs}=r;const cf=await conf();
- await envoyer([file],`${titreRap(c)} – ${c.nom}${c.ref?' – '+c.ref:''} – ${periode}`,`Bonjour ${salut(c.signe)},\n\nNous vous prions de bien vouloir trouver ci-joint le ${titreRap(c).replace(/^Rapport/,'rapport')} « ${c.nom} »${c.ref?' (n° '+c.ref+')':''} du ${periode}.\n\nNous vous prions d'agréer, ${appel(c.signe)}, l'expression de nos salutations distinguées.\n\n${signature(cf)}`,c.mail||cf.mailRapport,c.mailCc);
+
+function envoiSelection(c,ids){
+ const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0007;z-index:50;display:flex;align-items:flex-end;justify-content:center';
+ d.innerHTML=`<div class="card" style="width:100%;max-width:520px;margin:0;border-radius:16px 16px 0 0;padding:16px"><h2 style="margin-top:0">Envoyer ${ids.length} photo(s) au client</h2>
+  <p class="mut" style="margin:0 0 8px">Destinataire : ${esc(c.mail||'adresse des réglages')}${c.mailCc?' · copie '+esc(c.mailCc):''}</p>
+  <label>Format du rapport</label><div class="row" style="gap:12px;margin:4px 0 8px">${[['pdf','PDF'],['word','Word'],['excel','Excel']].map(([v,l],i)=>`<label class="chk" style="margin:0;color:inherit"><input type="radio" name="sf" value="${v}" ${i?'':'checked'}> ${l}</label>`).join('')}</div>
+  <div class="chk"><input type="checkbox" id="sj"><label for="sj" style="margin:0;color:inherit">Joindre aussi les photos en JPG</label></div>
+  <div class="row" style="gap:8px;margin-top:12px"><button class="b grow" id="sx">Annuler</button><button class="b p grow" id="sg">Envoyer</button></div></div>`;
+ document.body.append(d);d.onclick=e=>{if(e.target===d)d.remove()};d.querySelector('#sx').onclick=()=>d.remove();
+ d.querySelector('#sg').onclick=async()=>{const f=d.querySelector('input[name=sf]:checked').value,j=d.querySelector('#sj').checked;d.remove();await rapportClient(c,[],f,ids,j);SELP={cid:null,ids:new Set()};render()}}
+
+async function choisirPhoto(c,titre){const ps=(await by('photos','c',c.id)).sort((a,b)=>b.date-a.date);
+ if(!ps.length){toast('Aucune photo dans ce chantier');return null}
+ return new Promise(ok=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0007;z-index:50;display:flex;align-items:flex-end;justify-content:center';
+  d.innerHTML=`<div class="card" style="width:100%;max-width:620px;max-height:85vh;overflow:auto;margin:0;border-radius:16px 16px 0 0;padding:14px"><div class="row"><h2 class="grow" style="margin:0">${esc(titre)}</h2><button class="b" id="pkx" style="min-height:40px">Fermer</button></div><p class="mut" style="margin:6px 0 10px">Touchez la photo à utiliser.</p>
+   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:6px">${ps.map(x=>`<button type="button" data-pk="${esc(x.id)}" style="padding:0;border:0;background:none;position:relative;cursor:pointer"><img alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block"><span style="position:absolute;bottom:3px;left:4px;font-size:11px;background:#fffd;padding:0 4px;border-radius:4px">${esc(x.cat)} · ${dFr(x.date).slice(0,5)}</span></button>`).join('')}</div></div>`;
+  document.body.append(d);const fin=v=>{d.remove();ok(v)};
+  ps.forEach(x=>{const im=d.querySelector(`[data-pk="${CSS.escape(x.id)}"] img`);const u=URL.createObjectURL(x.thumb||x.blob);im.src=u});
+  d.onclick=e=>{if(e.target===d)fin(null)};d.querySelector('#pkx').onclick=()=>fin(null);
+  d.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>fin(b.dataset.pk))})}
+async function rapportClient(c,jours,format,ids,jpg){
+ try{const r=await creerRapport(c,jours,format,ids);if(!r)return;const {file,periode,ps,nOui,nNon,rs}=r;const cf=await conf();
+ const fl=[file];if(jpg)ps.forEach((x,k)=>fl.push(new File([x.blob],`Photo_${String(k+1).padStart(2,'0')}_${fname(x.cat)}.jpg`,{type:'image/jpeg'})));
+ await envoyer(fl,`${titreRap(c)} – ${c.nom}${c.ref?' – '+c.ref:''} – ${periode}`,`Bonjour ${salut(c.signe)},\n\nNous vous prions de bien vouloir trouver ci-joint le ${titreRap(c).replace(/^Rapport/,'rapport')} « ${c.nom} »${c.ref?' (n° '+c.ref+')':''} du ${periode}.\n\nNous vous prions d'agréer, ${appel(c.signe)}, l'expression de nos salutations distinguées.\n\n${signature(cf)}`,c.mail||cf.mailRapport,c.mailCc);
  }catch(e){console.error(e);toast('Rapport impossible : '+e.message,6000)}
 }
 
