@@ -254,6 +254,7 @@ V.chantier=async p=>{
    <div class="row" style="gap:6px"><button type="button" class="b grow" data-rph="${i}" style="min-height:44px">📷 Relevé en photo</button><button type="button" class="b" data-rpk="${i}" style="min-height:44px" title="Choisir dans les photos">🖼</button><button type="button" class="b" data-rsp="${i}" style="min-height:44px">+ Sans photo</button></div></div>`).join('')||'<div class="card"><p class="mut" style="margin:0">Aucune machine pour l\'instant.</p></div>'}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b p grow" id="madd">+ Ajouter une machine</button></div>
   <div class="row" style="gap:8px;margin-top:8px"><button class="b grow" id="mexp" ${ms.length?'':'disabled'}>Exporter vers Excel</button><button class="b grow" id="mimp">Importer (Excel / CSV)</button></div>
+  <button class="b w" id="mrap" style="margin-top:8px">📥 Machines envoyées par le rapport de maintenance</button>
   <input type="file" id="mfi" accept=".xlsx,.xlsm,.csv,.txt" hidden>
   <datalist id="rlInt">${RL_INT.map(x=>`<option value="${x}">`).join('')}</datalist><datalist id="rlUn">${['V','A','Hz','%','min','h','°C','kVA','kW','kVAr','Ah','mΩ','—'].map(x=>`<option value="${x}">`).join('')}</datalist><div style="height:40px"></div>`;
   app.innerHTML=h;
@@ -272,6 +273,7 @@ V.chantier=async p=>{
   for(const m of ms)for(const r of m.releves||[])if(r.photoId){const im=app.querySelector(`img[data-rp="${CSS.escape(r.photoId)}"]`);get('photos',r.photoId).then(x=>{if(x&&im){im.src=URL.createObjectURL(x.thumb||x.blob);im.onclick=()=>visionneuse([x],0)}else if(im)im.remove()})}
   $('#mexp').onclick=()=>machinesExport(c).catch(e=>toast('Export impossible : '+e.message,6000));
   $('#mimp').onclick=()=>$('#mfi').click();
+  $('#mrap').onclick=()=>machinesDepuisRapport(c);
   $('#mfi').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const n=await machinesImport(c,f);toast(n+' machine(s) importée(s) ou mises à jour');render()}catch(x){console.error(x);toast('Import impossible : '+x.message,6000)}};
  }else if(tab==='client'){
   const k=c.signe||{};const civs=['M.','Mme','Mlle','Dr','Me','Pr'];
@@ -372,7 +374,8 @@ V.chantier=async p=>{
   ${js.length?`<div class="row" style="margin-bottom:4px"><button type="button" class="b" id="jt" style="min-height:40px">Tout cocher</button><button type="button" class="b" id="jr" style="min-height:40px">Tout décocher</button></div>
   ${js.map(([d,j],i)=>`<div class="chk"><input type="checkbox" class="jx" value="${d}" id="j${i}" ${i===0?'checked':''}><label for="j${i}" style="margin:0;color:inherit"><b>${esc(jourFr(j.t))}</b> <span class="mut">— ${j.n} photo(s) · ${j.o} fait · ${j.k} pas fait</span></label></div>`).join('')}
   <button type="button" class="b w" id="selB" style="margin-top:10px">📷 Choisir les photos du rapport</button><div id="selP"></div>
-  <div class="row" style="margin-top:10px"><button class="b p grow" id="xw">Rapport Word</button><button class="b p grow" id="xx">Rapport Excel</button><button class="b p grow" id="xp">Rapport PDF</button></div>`:'<p class="mut">Aucune photo pour l\'instant.</p>'}</div>
+  <div class="row" style="margin-top:10px"><button class="b p grow" id="xw">Rapport Word</button><button class="b p grow" id="xx">Rapport Excel</button><button class="b p grow" id="xp">Rapport PDF</button></div>
+  <button class="b w" id="xc" style="margin-top:8px">📘 Dossier complet PDF (tous les jours : photos, commentaires, à faire, machines, relevés, client, signature)</button><div></div>`:'<p class="mut">Aucune photo pour l\'instant.</p>'}</div>
   <div class="card"><h2>Demande de devis de régularisation</h2>
   <p class="mut">Envoie un mail à ${esc(MAIL_DEVIS)} avec les informations du dossier.</p>
   <label for="dvT">Ce qu'il faut chiffrer (facultatif)</label><textarea id="dvT" rows="3" placeholder="Ex. 2 batteries remplacées, 3 h de main-d'œuvre en plus…"></textarea>
@@ -400,7 +403,7 @@ V.chantier=async p=>{
     $('#sT').onclick=async()=>{for(const e of P.querySelectorAll('.px')){e.checked=true;await maj1(e.value,true)}};$('#sA').onclick=async()=>{for(const e of P.querySelectorAll('.px')){e.checked=false;await maj1(e.value,false)}}};
    $('#selB').onclick=()=>{const P=$('#selP');if(P.innerHTML){P.innerHTML='';return}selAff()};
    app.querySelectorAll('.jx').forEach(e=>e.addEventListener('change',()=>{if($('#selP').innerHTML)selAff()}));
-   $('#xw').onclick=()=>rapportClient(c,jx(),'word');$('#xx').onclick=()=>rapportClient(c,jx(),'excel');$('#xp').onclick=()=>rapportClient(c,jx(),'pdf')}
+   $('#xw').onclick=()=>rapportClient(c,jx(),'word');$('#xx').onclick=()=>rapportClient(c,jx(),'excel');$('#xp').onclick=()=>rapportClient(c,jx(),'pdf');$('#xc').onclick=()=>rapportClient(c,js.map(x=>x[0]),'pdf',null,false,true)}
   $('#exp').onclick=()=>exporter(c);
   $('#dvB').onclick=async()=>{try{const cf=await conf();
    const jc=[...app.querySelectorAll('.jx:checked')].map(e=>e.value).sort();const fr=d=>{const [y,m,j]=d.split('-');return j+'/'+m+'/'+y};
@@ -518,7 +521,7 @@ async function rapport(c,aujourdhui,jpg){
 
 /* Rapport client Word / Excel */
 async function imgInfo(blob,max){const b=await reduire(blob,max);const bm=await createImageBitmap(b);const r={buf:await b.arrayBuffer(),w:bm.width,h:bm.height};bm.close&&bm.close();return r}
-async function creerRapport(c,jours,format,ids){
+async function creerRapport(c,jours,format,ids,complet){
  if(ids){const sel=(await by('photos','c',c.id)).filter(x=>ids.includes(x.id));jours=[...new Set(sel.map(x=>dIso(x.date)))]}
  if(!jours.length)return toast('Cochez au moins un jour');
  const cf=await conf();
@@ -574,7 +577,7 @@ async function creerRapport(c,jours,format,ids){
   const saut=h=>{if(y+h>PH-M-6){pdf.addPage();y=M}};
   const txt=(t,o={})=>{pdf.setFont('helvetica',o.b?'bold':'normal');pdf.setFontSize(o.s||10);pdf.setTextColor(...(o.c||[20,22,26]));const w=o.w||CW,x=o.x??M;const L=pdf.splitTextToSize(net(t),w);const lh=(o.s||10)*0.42;for(const l of L){if(!o.nob)saut(lh);pdf.text(l,x,y+lh*0.8);y+=lh}return L.length*lh};
   if(logo){const lw=42,lh=lw*logo.h/logo.w;pdf.addImage(u8(logo.buf),'PNG',M,M,lw,lh);y=M+lh+2}
-  txt(SOC.adr,{s:8.5,c:[91,102,112]});txt(SOC.mail,{s:8.5,c:[91,102,112]});y+=5;txt(titreRap(c),{b:1,s:18,c:[11,93,99]});y+=2;
+  txt(SOC.adr,{s:8.5,c:[91,102,112]});txt(SOC.mail,{s:8.5,c:[91,102,112]});y+=5;txt(titreRap(c)+(complet?' - dossier complet':''),{b:1,s:18,c:[11,93,99]});y+=2;
   const infos=[['Chantier',c.nom],['Type d\'intervention',c.type],['Client / site',c.client],['Adresse',c.adresse],['N° d\'affaire',c.ref],['Période',periode],['Technicien',cf.tech],['Édité le',dFr(Date.now())]].filter(r=>r[1]);
   for(const [k,v] of infos){const y0=y;txt(k,{b:1,w:40});const h1=y-y0;y=y0;txt(v,{x:M+42,w:CW-42});y=Math.max(y,y0+h1)+0.6}
   y+=2;pdf.setDrawColor(11,93,99);pdf.setLineWidth(0.8);pdf.line(M,y,PW-M,y);y+=4;
@@ -595,8 +598,24 @@ async function creerRapport(c,jours,format,ids){
     const an=reuAnnot(r);if(an.length){y+=1.5;txt('Annotations',{b:1,c:[11,93,99]});an.forEach(t=>txt('- '+t,{x:M+3,w:CW-3}))}
     const tx=reuTexte(r);if(tx.length){y+=1.5;txt('Transcription',{b:1,c:[11,93,99]});tx.forEach(t=>txt(t,{s:9}))}
     y+=3}}
+  if(complet){const sec=t=>{pdf.addPage();y=M;txt(t,{b:1,s:14,c:[11,93,99]});y+=3};
+   const ko=(await by('photos','c',c.id)).filter(x=>x.statut==='non').sort((a,b)=>a.date-b.date);
+   sec(`Points restant à faire (${ko.length})`);if(!ko.length)txt('Aucun point en attente.');
+   for(const x of ko){const im=await imgInfo(x.blob,600);let W=45,H=W*im.h/im.w;if(H>45){H=45;W=H*im.w/im.h}saut(H+4);const y0=y;pdf.addImage(u8(im.buf),'JPEG',M,y,W,H);const xt=M+W+5,wt=CW-W-5;txt(`Relevé le ${dFr(x.date)} · ${x.cat}`,{b:1,x:xt,w:wt,nob:1});txt(x.comment||'-',{x:xt,w:wt,nob:1});y=Math.max(y,y0+H)+4}
+   const ms=c.machines||[];if(ms.length){sec(`Machines (${ms.length})`);
+    for(const m of ms){saut(30);y+=2;txt(m.repere||'Machine',{b:1,s:12,c:[11,93,99]});
+     if(m.photoId){const ph=await get('photos',m.photoId);if(ph){const im=await imgInfo(ph.blob,800);let W=60,H=W*im.h/im.w;if(H>45){H=45;W=H*im.w/im.h}saut(H+3);pdf.addImage(u8(im.buf),'JPEG',M,y,W,H);y+=H+2}}
+     for(const [k,l] of MCH.slice(1))if(m[k]){const y0=y;txt(l,{b:1,w:40});const h1=y-y0;y=y0;txt(m[k],{x:M+42,w:CW-42});y=Math.max(y,y0+h1)+0.5}
+     if((m.releves||[]).length){y+=2;txt('Relevés',{b:1,c:[11,93,99]});for(const r of m.releves){txt(`${dFr(r.date)} · ${r.intitule||'Relevé'} : ${[r.valeur,r.unite].filter(Boolean).join(' ')||'-'}`,{x:M+3,w:CW-3})}}
+     y+=3}}
+   const k=c.signe;if(k&&(k.nom||k.suivi||k.com||k.sig)){sec('Client');
+    const lg=(a,b)=>{if(!b)return;const y0=y;txt(a,{b:1,w:40});const h1=y-y0;y=y0;txt(b,{x:M+42,w:CW-42});y=Math.max(y,y0+h1)+0.5};
+    lg('Nom',[k.civ,k.nom&&k.nom.toUpperCase(),k.prenom].filter(Boolean).join(' '));lg('Fonction',k.fonction);lg('Mail',k.mail);
+    if(k.suivi){y+=3;txt("Suivi de l'intervention",{b:1,c:[11,93,99]});k.suivi.split('\n').forEach(l=>txt(l,{s:9.5}))}
+    if(k.com){y+=3;txt('Commentaires du client',{b:1,c:[11,93,99]});txt(k.com)}
+    if(k.sig){y+=3;saut(50);txt('Signature du client',{b:1,c:[11,93,99]});y+=1;const im=await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=k.sig});let w=80,h=w*im.height/im.width;if(h>40){h=40;w=h*im.width/im.height}pdf.addImage(k.sig,'JPEG',M,y,w,h);y+=h+2;txt(`Signé le ${dFr(k.date)} à ${hFr(k.date)}`,{s:8.5,c:[91,102,112]})}}}
   const np=pdf.getNumberOfPages();for(let i=1;i<=np;i++){pdf.setPage(i);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(91,102,112);pdf.text(net(`ACTEIS ENR – Plan-de-Cuques · ${c.nom} · page ${i}/${np}`),PW/2,PH-7,{align:'center'})}
-  file=new File([pdf.output('blob')],base+'.pdf',{type:'application/pdf'});
+  file=new File([pdf.output('blob')],base+(complet?'_complet':'')+'.pdf',{type:'application/pdf'});
  }else{await charge('exceljs.min.js','ExcelJS');
   const wb=new ExcelJS.Workbook();wb.creator='ACTEIS ENR';const ws=wb.addWorksheet('Rapport',{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
   ws.columns=[{width:6},{width:13},{width:12},{width:12},{width:50},{width:32}];
@@ -705,8 +724,8 @@ async function choisirPhoto(c,titre){const ps=(await by('photos','c',c.id)).sort
   ps.forEach(x=>{const im=d.querySelector(`[data-pk="${CSS.escape(x.id)}"] img`);const u=URL.createObjectURL(x.thumb||x.blob);im.src=u});
   d.onclick=e=>{if(e.target===d)fin(null)};d.querySelector('#pkx').onclick=()=>fin(null);
   d.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>fin(b.dataset.pk))})}
-async function rapportClient(c,jours,format,ids,jpg){
- try{const r=await creerRapport(c,jours,format,ids);if(!r)return;const {file,periode,ps,nOui,nNon,rs}=r;const cf=await conf();
+async function rapportClient(c,jours,format,ids,jpg,complet){
+ try{const r=await creerRapport(c,jours,format,ids,complet);if(!r)return;const {file,periode,ps,nOui,nNon,rs}=r;const cf=await conf();
  const fl=[file];if(jpg)ps.forEach((x,k)=>fl.push(new File([x.blob],`Photo_${String(k+1).padStart(2,'0')}_${fname(x.cat)}.jpg`,{type:'image/jpeg'})));
  await envoyer(fl,`${titreRap(c)} – ${c.nom}${c.ref?' – '+c.ref:''} – ${periode}`,`Bonjour ${salut(c.signe)},\n\nNous vous prions de bien vouloir trouver ci-joint le ${titreRap(c).replace(/^Rapport/,'rapport')} « ${c.nom} »${c.ref?' (n° '+c.ref+')':''} du ${periode}.\n\nNous vous prions d'agréer, ${appel(c.signe)}, l'expression de nos salutations distinguées.\n\n${signature(cf)}`,c.mail||cf.mailRapport,c.mailCc);
  }catch(e){console.error(e);toast('Rapport impossible : '+e.message,6000)}
@@ -1053,7 +1072,7 @@ async function pousser(){
 }
 
 /* ---------- Dossiers lisibles sur OneDrive : ACTEIS Chantier/Dossiers/<n° – nom>/ ---------- */
-const LISIBLE='Dossiers';
+const LISIBLE='Dossiers',MACH_OD='Machines';
 const nomOD=t=>String(t||'').replace(/[\\/:*?"<>|#%]+/g,'-').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'').slice(0,90)||'Sans nom';
 const dirLisible=c=>nomOD([c.ref,c.nom].filter(Boolean).join(' - '));
 const PL=(...s)=>'/me/drive/root:/'+[DOSSIER,LISIBLE,...s].map(encodeURIComponent).join('/')+':';
@@ -1080,10 +1099,21 @@ async function miroir(){const M=(await get('reglages','miroir'))?.v||{};const cf
   if(e.fiche!==fs){await g(PL(dir,'Fiche du dossier.txt')+'/content',{method:'PUT',headers:{'Content-Type':'text/plain;charset=utf-8'},body:new Blob(['\ufeff'+fiche],{type:'text/plain'})});e.fiche=fs;n++}
   await put('reglages',{k:'miroir',v:M})}
  return n}
+
+async function machinesDepuisRapport(c){
+ if(!navigator.onLine)return toast('Il faut du réseau pour lire OneDrive');if(!compte())return toast('Connectez-vous d\'abord (bouton en haut)');
+ let L=[];try{const r=await g('/me/drive/root:/'+[DOSSIER,MACH_OD].map(encodeURIComponent).join('/')+':/children?$top=200');if(r.status===404)L=[];else L=(await r.json()).value.filter(i=>i.file&&/\.(csv|xlsx)$/i.test(i.name))}catch(e){return toast('Lecture OneDrive impossible : '+e.message,6000)}
+ if(!L.length)return toast('Aucune machine envoyée : dans le rapport de maintenance, utilisez le bouton « Envoyer la machine à l\'appli »',7000);
+ L.sort((a,b)=>b.lastModifiedDateTime.localeCompare(a.lastModifiedDateTime));
+ const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0007;z-index:50;display:flex;align-items:flex-end;justify-content:center';
+ d.innerHTML=`<div class="card" style="width:100%;max-width:560px;max-height:80vh;overflow:auto;margin:0;border-radius:16px 16px 0 0;padding:14px"><div class="row"><h2 class="grow" style="margin:0">Machines du rapport de maintenance</h2><button class="b" id="mx" style="min-height:40px">Fermer</button></div><p class="mut">Un fichier par site. Touchez celui de ce chantier : ses machines s'ajoutent (sans doublon sur le n° de série).</p>
+  <div class="list">${L.map((i,k)=>`<div data-k="${k}" style="cursor:pointer"><div class="grow"><b>${esc(i.name.replace(/\.(csv|xlsx)$/i,''))}</b><div class="mut">mis à jour le ${dFr(i.lastModifiedDateTime)}</div></div><span>›</span></div>`).join('')}</div></div>`;
+ document.body.append(d);d.onclick=e=>{if(e.target===d)d.remove()};d.querySelector('#mx').onclick=()=>d.remove();
+ d.querySelectorAll('[data-k]').forEach(el=>el.onclick=async()=>{const it=L[+el.dataset.k];d.remove();try{const b=await (await telecharge(it)).blob();const n=await machinesImport(c,new File([b],it.name,{type:b.type}));toast(n+' machine(s) ajoutée(s) ou mises à jour');render()}catch(e){console.error(e);toast('Import impossible : '+e.message,6000)}})}
 async function telecharge(item){const r=await fetch(item['@microsoft.graph.downloadUrl']);if(!r.ok)throw new Error('téléchargement '+r.status);return r}
 async function tirer(){
  let chg=0;
- const dossiers=(await liste()).filter(i=>i.folder&&i.name!==LISIBLE);
+ const dossiers=(await liste()).filter(i=>i.folder&&i.name!==LISIBLE&&i.name!==MACH_OD);
  for(const d of dossiers){
   const cid=d.name,items=await liste(cid),parNom=Object.fromEntries(items.map(i=>[i.name,i]));
   const jsons=items.filter(i=>i.name.endsWith('.json')).sort((a,b)=>(a.name==='chantier.json'?-1:0)-(b.name==='chantier.json'?-1:0));
