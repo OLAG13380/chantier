@@ -95,8 +95,9 @@ const civLong=v=>CIV[String(v||'').trim()]||String(v||'').trim();
 const salut=k=>{k=k||{};const c=civLong(k.civ);return c&&k.nom?c+' '+k.nom:c||(k.nom?'Madame, Monsieur':'Madame, Monsieur')};
 const appel=k=>{const c=civLong((k||{}).civ);return c&&/^(Monsieur|Madame|Mademoiselle|Docteur|Maître|Professeur)$/.test(c)?c:'Madame, Monsieur'};
 const signature=cf=>`${cf.tech||''}${cf.tech?'\n':''}ACTEIS ENR\n${SOC.adr}\n${SOC.mail}`;
-const PREVOIR=['Remplacement batteries','Condensateurs DC','Condensateurs AC','Ventilateurs','Carte d\'alimentation'];
-const prevoirTxt=c=>{const p=c.prevoir;if(!p||!p.on||!(p.items||[]).length)return '';return p.items.map(x=>x==='Autres'?'Autres'+(p.autre?' : '+p.autre:''):x).join(', ')};
+const PREVOIR=['Remplacement batteries','Remplacement condensateurs DC','Remplacement condensateurs AC','Remplacement ventilateurs','Remplacement carte d\'alimentation'];
+const pvNorm=x=>x==='Autres'||/^Remplacement/.test(x)?x:'Remplacement '+x.charAt(0).toLowerCase()+x.slice(1);
+const prevoirTxt=c=>{const p=c.prevoir;if(!p||!p.on||!(p.items||[]).length)return '';return p.items.map(pvNorm).map(x=>x==='Autres'?'Autres'+(p.autre?' : '+p.autre:''):x).join(', ')};
 const MAIL_DEVIS='acteis@acteis-enr.fr';
 const TYPES=['Chantier','Dépannage','Maintenance préventive','Expertise','Remplacement de pièces','Remplacement batteries','Mise en service','Visite technique','Mesures / analyse réseau','Audit'];
 const dFr=t=>{const d=new Date(t);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()};
@@ -342,7 +343,7 @@ V.chantier=async p=>{
    <div class="grow" style="min-width:0"><div>${stBadge(x)} <span class="tag ${esc(x.cat)}">${esc(x.cat)}</span></div><div style="margin:4px 0">${esc(x.comment||'— sans commentaire —')}</div>
    <div class="mut">${corr?'Corrigé le '+dFr(x.faitLe)+' · relevé le '+dFr(x.date):'Relevé le '+dFr(x.date)}</div>
    <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">${corr?`<button type="button" class="b" data-ann="${esc(x.id)}" style="min-height:38px">Annuler</button>`:`<button type="button" class="b p" data-fait="${esc(x.id)}" style="min-height:38px">✓ Fait</button><button type="button" class="b" data-cor="${esc(x.id)}" style="min-height:38px">📷 Photo de la correction</button><button type="button" class="b" data-mod="${esc(x.id)}" style="min-height:38px">Modifier</button>`}</div></div></div>`;
-  const pv=c.prevoir||{};
+  const pv=c.prevoir?{...c.prevoir,items:(c.prevoir.items||[]).map(pvNorm)}:{};
   h+=`<div class="card" style="padding:12px"><div class="chk" style="margin:0"><input type="checkbox" id="pvOn" ${pv.on?'checked':''}><label for="pvOn" style="margin:0;color:inherit;font-weight:700;font-size:17px">Prévoir</label></div>
    <div id="pvZ" style="${pv.on?'':'display:none'};margin-top:8px">${PREVOIR.map((x,i)=>`<div class="chk"><input type="checkbox" class="pvx" value="${esc(x)}" id="pv${i}" ${(pv.items||[]).includes(x)?'checked':''}><label for="pv${i}" style="margin:0;color:inherit">${esc(x)}</label></div>`).join('')}
    <div class="chk"><input type="checkbox" class="pvx" value="Autres" id="pvA" ${(pv.items||[]).includes('Autres')?'checked':''}><label for="pvA" style="margin:0;color:inherit">Autres</label></div>
