@@ -44,7 +44,7 @@ textarea{min-height:90px;resize:vertical}
 .ph div{padding:6px 8px;font-size:13px;line-height:1.3;height:3.9em;overflow:hidden}
 .tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--pri2);color:var(--ink)}
 .st{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;margin-left:4px}.ok1{background:#d9f2e3;color:#14612f}.ko1{background:#fde2e4;color:#8c1020}
-.tag.Anomalie{background:#fde2e4;color:#8c1020}.tag.Plaque{background:#fff2cc;color:#7a5a00}
+.tag.Anomalie{background:#fde2e4;color:#8c1020}.tag.Plaque{background:#fff2cc;color:#7a5a00}.tag.Mesure{background:#e0ecff;color:#1d4f91}
 .list>div{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
 .list>div:first-child{border-top:0}
 button.del{flex:none;min-width:48px;min-height:48px;border:0;border-radius:10px;background:transparent;color:var(--mut);cursor:pointer;display:grid;place-items:center}
@@ -97,7 +97,7 @@ const dIso=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1
 const dur=s=>{s=Math.round(s);const h=Math.floor(s/3600);return (h?h+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)};
 const fname=s=>String(s||'sans-nom').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_').slice(0,50);
 function toast(m,ms=2600){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),ms)}
-const CATS=['Avant','Pendant','Après','Anomalie','Matériel','Plaque','Divers'];
+const CATS=['Avant','Pendant','Après','Anomalie','Matériel','Plaque','Mesure','Divers'];
 const ST={oui:'Fait',non:'Pas fait'};
 const stBadge=x=>x.statut==='oui'?'<span class="st ok1">✓ Fait</span>':x.statut==='non'?'<span class="st ko1">✗ Pas fait</span>':'';
 const jourFr=t=>new Date(t).toLocaleDateString('fr-FR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'});
@@ -209,7 +209,7 @@ V.editChantier=async p=>{
  if(p.id)$('#sup').onclick=async()=>{if(await supprChantier(p.id))history.go(-2)};
 };
 
-let photoChantier=null,corrigeDe=null,etiquetteDe=null;
+let photoChantier=null,corrigeDe=null,etiquetteDe=null,releveDe=null;
 V.chantier=async p=>{
  const c=await get('chantiers',p.id);if(!c)return nav('home',{},true);
  head(c.nom,true);
@@ -227,20 +227,34 @@ V.chantier=async p=>{
   photoChantier=c.id;$('#cam').onclick=()=>$('#fCam').click();$('#gal').onclick=()=>$('#fGal').click();
  }else if(tab==='machines'){
   const ms=c.machines||[];
-  h+=`<p class="mut">Les machines de ce dossier (plaque signalétique). Elles s'échangent avec le rapport de maintenance Excel : « Exporter vers Excel » pour le PC, « Importer » pour reprendre la liste du PC.</p>
+  h+=`<p class="mut">Les machines de ce dossier : plaque signalétique, puis relevés en photo (mesures, alarmes, autonomie). Elles s'échangent avec le rapport de maintenance Excel : « Exporter vers Excel » pour le PC, « Importer » pour reprendre la liste du PC.</p>
   ${ms.map((m,i)=>`<div class="card" style="padding:10px" data-m="${i}"><div class="row"><b class="grow">${esc(m.repere||'Machine '+(i+1))}</b><button type="button" class="del" data-ms="${i}" aria-label="Supprimer la machine">${POUBELLE}</button></div>
    <div class="row" style="gap:10px;align-items:center;margin:4px 0 2px">${m.photoId?`<img data-et="${esc(m.photoId)}" alt="Étiquette" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none">`:''}<button type="button" class="b grow" data-etq="${i}" style="min-height:44px">📷 ${m.photoId?'Reprendre l\'étiquette':'Photo de l\'étiquette'}</button></div>
-   ${MCH.map(([k,l,ph])=>`<label>${l}</label><input data-k="${k}" value="${esc(m[k]||'')}" placeholder="${ph}">`).join('')}</div>`).join('')||'<div class="card"><p class="mut" style="margin:0">Aucune machine pour l\'instant.</p></div>'}
+   ${MCH.map(([k,l,ph])=>`<label>${l}</label><input data-k="${k}" value="${esc(m[k]||'')}" placeholder="${ph}">`).join('')}
+   <h3 style="margin:14px 0 4px;font-size:16px">Relevés : mesures et alarmes (${(m.releves||[]).length})</h3>
+   ${(m.releves||[]).map((r,j)=>`<div data-r="${j}" style="border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;display:flex;gap:8px;align-items:flex-start">
+     ${r.photoId?`<img data-rp="${esc(r.photoId)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:8px;flex:none;cursor:pointer">`:''}
+     <div class="grow" style="min-width:0"><input data-rk="intitule" list="rlInt" value="${esc(r.intitule||'')}" placeholder="Intitulé (ex. Tension sortie L1-N, Alarme…)" style="margin:0 0 6px">
+     <div class="row" style="gap:6px"><input data-rk="valeur" value="${esc(r.valeur||'')}" placeholder="Valeur / libellé" class="grow" style="margin:0"><input data-rk="unite" list="rlUn" value="${esc(r.unite||'')}" placeholder="Unité" style="margin:0;width:80px;flex:none"></div>
+     <div class="mut" style="font-size:12px;margin-top:4px">${dFr(r.date)}</div></div>
+     <button type="button" class="del" data-rs="${j}" aria-label="Supprimer le relevé">${POUBELLE}</button></div>`).join('')}
+   <div class="row" style="gap:6px"><button type="button" class="b grow" data-rph="${i}" style="min-height:44px">📷 Relevé en photo</button><button type="button" class="b" data-rsp="${i}" style="min-height:44px">+ Sans photo</button></div></div>`).join('')||'<div class="card"><p class="mut" style="margin:0">Aucune machine pour l\'instant.</p></div>'}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b p grow" id="madd">+ Ajouter une machine</button></div>
   <div class="row" style="gap:8px;margin-top:8px"><button class="b grow" id="mexp" ${ms.length?'':'disabled'}>Exporter vers Excel</button><button class="b grow" id="mimp">Importer (Excel / CSV)</button></div>
-  <input type="file" id="mfi" accept=".xlsx,.xlsm,.csv,.txt" hidden><div style="height:40px"></div>`;
+  <input type="file" id="mfi" accept=".xlsx,.xlsm,.csv,.txt" hidden>
+  <datalist id="rlInt">${RL_INT.map(x=>`<option value="${x}">`).join('')}</datalist><datalist id="rlUn">${['V','A','Hz','%','min','h','°C','kVA','kW','kVAr','Ah','mΩ','—'].map(x=>`<option value="${x}">`).join('')}</datalist><div style="height:40px"></div>`;
   app.innerHTML=h;
   const maj=async f=>{const y=await get('chantiers',c.id);y.machines=y.machines||[];f(y.machines);y.maj=Date.now();await put('chantiers',y);return y};
-  app.querySelectorAll('[data-m] input').forEach(inp=>inp.onchange=async()=>{const i=+inp.closest('[data-m]').dataset.m;await maj(L=>{L[i]=L[i]||{};L[i][inp.dataset.k]=inp.value.trim()});if(inp.dataset.k==='repere')render()});
+  app.querySelectorAll('[data-m] input[data-k]').forEach(inp=>inp.onchange=async()=>{const i=+inp.closest('[data-m]').dataset.m;await maj(L=>{L[i]=L[i]||{};L[i][inp.dataset.k]=inp.value.trim()});if(inp.dataset.k==='repere')render()});
   app.querySelectorAll('[data-ms]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.ms;if(!confirm('Supprimer cette machine ?'))return;await maj(L=>L.splice(i,1));render()});
   $('#madd').onclick=async()=>{await maj(L=>L.push({id:uid(),repere:'Machine '+(L.length+1)}));render();setTimeout(()=>{const z=app.querySelectorAll('[data-m]');z[z.length-1]?.scrollIntoView({behavior:'smooth'})},100)};
   for(const m of ms)if(m.photoId){const im=app.querySelector(`img[data-et="${CSS.escape(m.photoId)}"]`);get('photos',m.photoId).then(x=>{if(x&&im){im.src=URL.createObjectURL(x.thumb||x.blob);im.onclick=()=>visionneuse([x],0)}else if(im)im.remove()})}
   app.querySelectorAll('[data-etq]').forEach(b=>b.onclick=()=>{photoChantier=c.id;etiquetteDe=+b.dataset.etq;$('#fCam').click()});
+  app.querySelectorAll('[data-rph]').forEach(b=>b.onclick=()=>{photoChantier=c.id;releveDe=+b.dataset.rph;$('#fCam').click()});
+  app.querySelectorAll('[data-rsp]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.rsp;await maj(L=>{L[i].releves=L[i].releves||[];L[i].releves.push({id:uid(),date:Date.now()})});render()});
+  app.querySelectorAll('[data-r] input').forEach(inp=>inp.onchange=async()=>{const i=+inp.closest('[data-m]').dataset.m,j=+inp.closest('[data-r]').dataset.r;await maj(L=>{L[i].releves[j][inp.dataset.rk]=inp.value.trim()})});
+  app.querySelectorAll('[data-rs]').forEach(b=>b.onclick=async()=>{const i=+b.closest('[data-m]').dataset.m,j=+b.dataset.rs;if(!confirm('Supprimer ce relevé ?'))return;await maj(L=>L[i].releves.splice(j,1));render()});
+  for(const m of ms)for(const r of m.releves||[])if(r.photoId){const im=app.querySelector(`img[data-rp="${CSS.escape(r.photoId)}"]`);get('photos',r.photoId).then(x=>{if(x&&im){im.src=URL.createObjectURL(x.thumb||x.blob);im.onclick=()=>visionneuse([x],0)}else if(im)im.remove()})}
   $('#mexp').onclick=()=>machinesExport(c).catch(e=>toast('Export impossible : '+e.message,6000));
   $('#mimp').onclick=()=>$('#mfi').click();
   $('#mfi').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const n=await machinesImport(c,f);toast(n+' machine(s) importée(s) ou mises à jour');render()}catch(x){console.error(x);toast('Import impossible : '+x.message,6000)}};
@@ -394,15 +408,16 @@ async function ajoutPhotos(files){
  let last;
  for(const f of files){
   const x={id:uid(),chantierId:photoChantier,blob:await reduire(f,1800),thumb:await reduire(f,400),date:f.lastModified&&files.length>1?f.lastModified:Date.now(),cat:'Pendant',comment:''};
+  if(releveDe!=null){const y=await get('chantiers',photoChantier);const m=(y.machines||[])[releveDe];if(m){x.cat='Mesure';x.comment='Relevé – '+(m.repere||'');m.releves=m.releves||[];m.releves.push({id:uid(),photoId:x.id,date:x.date});y.maj=Date.now();await put('chantiers',y)}}
   if(etiquetteDe!=null){const y=await get('chantiers',photoChantier);const m=(y.machines||[])[etiquetteDe];if(m){x.cat='Plaque';x.comment='Étiquette machine – '+(m.repere||'')+(m.serie?' – n° '+m.serie:'');m.photoId=x.id;y.maj=Date.now();await put('chantiers',y)}}
   if(corrigeDe){const o=await get('photos',corrigeDe);if(o){Object.assign(x,{cat:'Après',statut:'oui',comment:'Correction : '+(o.comment||'point relevé le '+dFr(o.date)),corrige:o.id});o.statut='oui';o.faitLe=Date.now();o.corrigePar=x.id;await put('photos',o)}corrigeDe=null}
   await put('photos',x);last=x.id;
   if(navigator.geolocation)navigator.geolocation.getCurrentPosition(async g=>{const y=await get('photos',x.id);if(y){y.gps=[+g.coords.latitude.toFixed(6),+g.coords.longitude.toFixed(6)];await put('photos',y)}},()=>{},{timeout:15000,maximumAge:60000});
  }
  const c=await get('chantiers',photoChantier);c.maj=Date.now();await put('chantiers',c);
- if(etiquetteDe!=null){etiquetteDe=null;toast('Étiquette enregistrée');render()}else files.length===1?nav('photo',{id:last,neuve:1}):render();
+ if(releveDe!=null){releveDe=null;toast('Relevé ajouté : saisissez l\'intitulé et la valeur');render()}else if(etiquetteDe!=null){etiquetteDe=null;toast('Étiquette enregistrée');render()}else files.length===1?nav('photo',{id:last,neuve:1}):render();
 }
-$('#fCam').onchange=e=>{ajoutPhotos([...e.target.files]);e.target.value=''};$('#fCam').addEventListener('cancel',()=>{corrigeDe=null;etiquetteDe=null});
+$('#fCam').onchange=e=>{ajoutPhotos([...e.target.files]);e.target.value=''};$('#fCam').addEventListener('cancel',()=>{corrigeDe=null;etiquetteDe=null;releveDe=null});
 $('#fGal').onchange=e=>{ajoutPhotos([...e.target.files]);e.target.value=''};
 
 V.photo=async p=>{
@@ -611,12 +626,16 @@ async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf
  pdf.setFontSize(8);pdf.setTextColor(91,102,112);pdf.text(net('ACTEIS ENR – Plan-de-Cuques · document généré par ACTEIS Chantier'),PW/2,290,{align:'center'});
  return new File([pdf.output('blob')],`Bon_${fname(c.nom)}_${dIso(k.date||Date.now())}${k.sig?'_signe':''}.pdf`,{type:'application/pdf'})}
 
+const RL_INT=['Tension entrée L1-N','Tension entrée L2-N','Tension entrée L3-N','Tension entrée composée','Courant entrée','Fréquence entrée','Tension sortie L1-N','Tension sortie L2-N','Tension sortie L3-N','Courant sortie L1','Courant sortie L2','Courant sortie L3','Fréquence sortie','Charge sortie','Puissance sortie','Tension batterie','Courant batterie','Autonomie','Température','THDi','THDu','Alarme','Événement','Mode de fonctionnement'];
 const MCH=[['repere','Repère / emplacement','ex. Onduleur A – salle B'],['marque','Marque','ex. Socomec'],['modele','Type / modèle','ex. Masterys BC'],['puissance','Puissance','ex. 120 kVA'],['serie','N° de série','ex. 21A045678'],['annee','Année','ex. 2019'],['notes','Remarques','']];
 async function machinesExport(c){await charge('exceljs.min.js','ExcelJS');const wb=new ExcelJS.Workbook();wb.creator='ACTEIS ENR';const ws=wb.addWorksheet('Machines');
  ws.columns=[{header:'Chantier',width:26},{header:"N° d'intervention",width:16},{header:'Client',width:22},...MCH.map(([k,l])=>({header:l,width:k==='notes'?36:18}))];
  ws.getRow(1).eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}}});
  for(const m of c.machines||[])ws.addRow([c.nom,c.ref||'',c.client||'',...MCH.map(([k])=>m[k]||'')]);
  ws.views=[{state:'frozen',ySplit:1}];
+ const rl=(c.machines||[]).flatMap(m=>(m.releves||[]).map(r=>[c.nom,c.ref||'',m.repere||'',m.serie||'',dFr(r.date),r.intitule||'',r.valeur||'',r.unite||'']));
+ if(rl.length){const wr=wb.addWorksheet('Relevés');wr.columns=[{header:'Chantier',width:24},{header:"N° d'intervention",width:16},{header:'Machine',width:22},{header:'N° de série',width:16},{header:'Date',width:12},{header:'Intitulé',width:28},{header:'Valeur',width:22},{header:'Unité',width:8}];
+  wr.getRow(1).eachCell(cl=>{cl.font={bold:true,color:{argb:'FFFFFFFF'}};cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B5D63'}}});rl.forEach(r=>wr.addRow(r));wr.views=[{state:'frozen',ySplit:1}]}
  const f=new File([await wb.xlsx.writeBuffer()],`Machines_${fname(c.nom)}${c.ref?'_'+fname(c.ref):''}.xlsx`,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  await put('docs',{id:uid(),chantierId:c.id,nom:f.name,blob:f,date:Date.now(),auto:1});const cf=await conf();
  await envoyer([f],`Machines – ${c.nom}${c.ref?' – '+c.ref:''}`,`Liste des machines du dossier « ${c.nom} »${c.ref?' (n° '+c.ref+')':''} pour le rapport de maintenance.`,cf.mailPC)}
