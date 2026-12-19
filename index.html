@@ -213,6 +213,35 @@ async function supprChantier(id){
  await suppr('chantiers',id,id);await viderChantier(id);
  toast('Chantier supprimé');return true}
 
+
+/* ---------- Fusion de plusieurs interventions en une seule ---------- */
+function fusionner(L){return new Promise(ok=>{
+ if(REC.mr&&REC.mr.state!=='inactive'){toast('Arrêtez d\'abord l\'enregistrement');return ok(false)}
+ const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0007;z-index:50;display:flex;align-items:flex-end;justify-content:center';
+ d.innerHTML=`<div class="card" style="width:100%;max-width:560px;max-height:85vh;overflow:auto;margin:0;border-radius:16px 16px 0 0;padding:14px"><h2 style="margin-top:0">Fusionner ${L.length} interventions</h2>
+  <p class="mut">Photos, réunions, documents, machines, contacts et n° d'intervention sont regroupés dans une seule intervention. Les autres disparaissent de la liste.</p>
+  <label>Nom à garder</label>${L.map((c,i)=>`<div class="chk"><input type="radio" name="fk" id="fk${i}" value="${i}" ${i?'':'checked'}><label for="fk${i}" style="margin:0;color:inherit"><b>${esc(c.nom)}</b>${c.client?' <span class="mut">· '+esc(c.client)+'</span>':''}${c.ref?' <span class="mut">· '+esc(c.ref)+'</span>':''}</label></div>`).join('')}
+  <div class="row" style="gap:8px;margin-top:12px"><button class="b grow" id="fq">Annuler</button><button class="b p grow" id="fo">🔗 Fusionner</button></div></div>`;
+ document.body.append(d);d.querySelector('#fq').onclick=()=>{d.remove();ok(false)};
+ d.querySelector('#fo').onclick=async()=>{const k=+d.querySelector('input[name=fk]:checked').value;d.remove();
+  try{const T=await get('chantiers',L[k].id),autres=L.filter((_,i)=>i!==k).map(c=>c.id);const now=Date.now();
+   const uniq=a=>[...new Set(a.filter(Boolean).map(x=>String(x).trim()).filter(Boolean))];
+   const mails=t=>String(t||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean);
+   T.machines=T.machines||[];const refs=uniq([T.ref,...(T.refs||[])]),olk=uniq([T.outlookId,...(T.outlookIds||[])]);let to=mails(T.mail),cc=mails(T.mailCc);
+   for(const id of autres){const S=await get('chantiers',id);if(!S)continue;
+    for(const m of S.machines||[]){const ex=m.serie&&T.machines.find(x=>x.serie&&x.serie.replace(/\s/g,'').toUpperCase()===m.serie.replace(/\s/g,'').toUpperCase());if(ex)Object.assign(ex,{...m,...ex});else T.machines.push(m)}
+    refs.push(S.ref,...(S.refs||[]));olk.push(S.outlookId,...(S.outlookIds||[]));to.push(...mails(S.mail));cc.push(...mails(S.mailCc));
+    for(const f of ['client','adresse','type'])if(!T[f]&&S[f])T[f]=S[f];
+    if(!T.dateInterv||(S.dateInterv&&S.dateInterv<T.dateInterv))T.dateInterv=S.dateInterv||T.dateInterv;
+    if(S.prevoir&&S.prevoir.on){T.prevoir=T.prevoir||{on:true,items:[]};T.prevoir.on=true;T.prevoir.items=uniq([...(T.prevoir.items||[]),...(S.prevoir.items||[])]);if(S.prevoir.autre)T.prevoir.autre=uniq([T.prevoir.autre,S.prevoir.autre]).join(' ; ')}
+    if(S.signe&&!T.signe)T.signe=S.signe;
+    for(const x of await by('photos','c',id)){x.chantierId=T.id;delete x.blobUp;x.maj=now;await put('photos',x)}
+    for(const x of await by('reunions','c',id)){x.chantierId=T.id;delete x.audioUp;delete x.refUp;x.maj=now;await put('reunions',x)}
+    for(const x of await by('docs','c',id)){x.chantierId=T.id;await put('docs',x)}
+    await suppr('chantiers',id,id)}
+   T.refs=uniq(refs);T.ref=T.refs.join(' + ');T.outlookIds=uniq(olk);T.mail=uniq(to).join(', ');T.mailCc=uniq(cc).join(', ');T.maj=now;await put('chantiers',T);
+   toast(L.length+' interventions fusionnées dans « '+T.nom+' »',5000);if(window.planSync)planSync();ok(true)}
+  catch(e){console.error(e);toast('Fusion impossible : '+e.message,6000);ok(false)}}})}
 /* ---------- Écrans ---------- */
 const V={};
 V.home=async()=>{
@@ -221,10 +250,14 @@ V.home=async()=>{
  const cs=(await all('chantiers')).sort((a,b)=>b.maj-a.maj);
  const ph=await all('photos'),re=await all('reunions');
  app.innerHTML=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">Mes chantiers</h2><button class="b" id="olk" title="Interventions programmées dans Outlook">📅 Outlook</button><button class="b" id="imp">Importer</button></div>
- <div class="list" style="margin-top:8px">${cs.map(c=>`<div data-id="${esc(c.id)}"><div class="grow"><b>${esc(c.nom)}</b><div class="mut">${c.type?'<b>'+esc(c.type)+'</b> · ':''}${esc(c.client||'')}${c.client?' · ':''}${ph.filter(p=>p.chantierId===c.id).length} photo(s) · ${re.filter(r=>r.chantierId===c.id).length} réunion(s)</div></div><span class="mut">${dFr(c.maj)}</span><button type="button" class="del" data-sup="${esc(c.id)}" aria-label="Supprimer le chantier ${esc(c.nom)}" title="Supprimer">${POUBELLE}</button></div>`).join('')||'<p class="mut">Aucun chantier. Créez-en un avec le bouton en bas.</p>'}</div></div>
+ ${cs.length>1?`<div class="row" style="margin-top:8px;gap:8px"><button class="b grow" id="fus" style="min-height:42px">🔗 Fusionner des interventions</button></div><div id="fusBar" style="display:none;margin-top:8px"><p class="mut" style="margin:0 0 6px">Cochez les interventions à regrouper (2 ou plus), puis « Fusionner ».</p><div class="row" style="gap:8px"><button class="b grow" id="fusX" style="min-height:42px">Annuler</button><button class="b p grow" id="fusOk" style="min-height:42px" disabled>Fusionner</button></div></div>`:''}
+ <div class="list" style="margin-top:8px">${cs.map(c=>`<div data-id="${esc(c.id)}"><input type="checkbox" class="fx" value="${esc(c.id)}" aria-label="Choisir ${esc(c.nom)}" style="display:none;width:26px;height:26px;flex:none;margin-right:8px"><div class="grow"><b>${esc(c.nom)}</b><div class="mut">${c.type?'<b>'+esc(c.type)+'</b> · ':''}${esc(c.client||'')}${c.client?' · ':''}${ph.filter(p=>p.chantierId===c.id).length} photo(s) · ${re.filter(r=>r.chantierId===c.id).length} réunion(s)</div></div><span class="mut">${dFr(c.maj)}</span><button type="button" class="del" data-sup="${esc(c.id)}" aria-label="Supprimer le chantier ${esc(c.nom)}" title="Supprimer">${POUBELLE}</button></div>`).join('')||'<p class="mut">Aucun chantier. Créez-en un avec le bouton en bas.</p>'}</div></div>
  <p class="mut">Tout est enregistré sur cet appareil et fonctionne sans réseau. Touchez « OneDrive » en haut et connectez-vous avec votre compte ACTEIS : chantiers, photos et réunions se retrouvent automatiquement sur le PC et le téléphone dès qu'il y a du réseau.</p>
  <div class="fab"><button class="b p" id="nv">+ Nouveau chantier</button></div>`;
- app.querySelectorAll('.list>div[data-id]').forEach(d=>d.onclick=()=>nav('chantier',{id:d.dataset.id,tab:'photos'}));
+ let modeFus=false;const majFus=()=>{const n=app.querySelectorAll('.fx:checked').length;const b=$('#fusOk');if(b){b.disabled=n<2;b.textContent=n>=2?'Fusionner ('+n+')':'Fusionner'}};
+ app.querySelectorAll('.list>div[data-id]').forEach(d=>d.onclick=e=>{if(modeFus){const x=d.querySelector('.fx');if(e.target!==x)x.checked=!x.checked;majFus();return}nav('chantier',{id:d.dataset.id,tab:'photos'})});
+ const fmode=on=>{modeFus=on;app.querySelectorAll('.fx').forEach(x=>{x.style.display=on?'':'none';if(!on)x.checked=false});app.querySelectorAll('[data-sup]').forEach(x=>x.style.display=on?'none':'');$('#fusBar').style.display=on?'':'none';$('#fus').style.display=on?'none':'';majFus()};
+ if($('#fus')){$('#fus').onclick=()=>fmode(true);$('#fusX').onclick=()=>fmode(false);$('#fusOk').onclick=async()=>{const ids=[...app.querySelectorAll('.fx:checked')].map(x=>x.value);if(ids.length<2)return;if(await fusionner(ids.map(id=>cs.find(c=>c.id===id))))render()}}
  app.querySelectorAll('[data-sup]').forEach(b=>b.onclick=async e=>{e.stopPropagation();if(await supprChantier(b.dataset.sup))render()});
  $('#nv').onclick=()=>nav('editChantier',{});
  $('#imp').onclick=()=>$('#fImp').click();
@@ -341,7 +374,8 @@ V.chantier=async p=>{
   <h2 style="margin-top:18px">Destinataires du rapport</h2>
   ${(()=>{const D=k.dest||null;const C=contactsMachines(c);return `${C.length?C.map((x,i)=>`<div class="chk"><input type="checkbox" class="kd" id="kd${i}" value="${esc(x.k)}" data-mail="${esc(x.mail)}" ${(D?D.includes(x.k):false)?'checked':''} ${x.mail?'':'disabled'}><label for="kd${i}" style="margin:0;color:inherit"><b>${esc(x.role)}</b>${x.soc?' · '+esc(x.soc):''} — ${esc([x.civ,x.pre,x.nom].filter(Boolean).join(' ')||'—')} <span class="mut">${esc(x.mail||'pas de mail')}${x.tel?' · '+esc(x.tel):''}</span></label></div>`).join(''):'<p class="mut" style="margin:4px 0">Aucun contact venu du rapport de maintenance (onglet Machines).</p>'}
   <div class="chk"><input type="checkbox" id="kdp" ${(D?D.includes('present'):true)?'checked':''}><label for="kdp" style="margin:0;color:inherit"><b>Client présent</b> <span class="mut">(mail saisi plus haut)</span></label></div>
-  <label for="kda">Autres adresses (séparées par des virgules)</label><input id="kda" type="email" multiple inputmode="email" value="${esc(k.autres||'')}" placeholder="ex. technique@client.fr">`})()}
+  <label>Autres destinataires</label><div id="kdaL">${[...(k.autres||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean),''].map(v=>`<input class="kda" type="email" inputmode="email" value="${esc(v)}" placeholder="ex. technique@client.fr" style="margin-bottom:6px">`).join('')}</div>
+  <button type="button" class="b" id="kdaP" style="min-height:38px">+ Ajouter une adresse</button>`})()}
   <button type="button" class="b w" id="kpv" style="margin-top:12px">👁 Aperçu du rapport PDF</button>
   <div class="row" style="margin-top:8px;gap:8px"><button class="b grow" id="ksv">Enregistrer</button><button class="b p grow" id="kenv">📩 Enregistrer et envoyer</button></div></div>`;
   app.innerHTML=h;
@@ -363,10 +397,11 @@ V.chantier=async p=>{
   $('#sgc').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);vide=true;modif=true;$('#sgh').textContent='Signez ici avec le doigt'};
   const lire=()=>({civ:$('#kc').value.trim(),nom:$('#kn').value.trim(),prenom:$('#kp').value.trim(),fonction:$('#kf').value.trim(),mail:$('#km').value.trim(),suivi:$('#ksu').value.trim(),com:$('#kco').value.trim(),
    sig:vide?'':(modif?(()=>{const o=document.createElement('canvas');o.width=600;o.height=Math.round(600*cv.height/cv.width);const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,o.height);g.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.85)})():k.sig),
-   date:vide?0:(modif?Date.now():k.date),dest:[...app.querySelectorAll('.kd:checked')].map(x=>x.value).concat($('#kdp').checked?['present']:[]),autres:$('#kda').value.trim()});
+   date:vide?0:(modif?Date.now():k.date),dest:[...app.querySelectorAll('.kd:checked')].map(x=>x.value).concat($('#kdp').checked?['present']:[]),autres:[...app.querySelectorAll('.kda')].map(x=>x.value.trim()).filter(Boolean).join(', ')});
   const dests=y=>{const kk=y.signe,M=new Set();app.querySelectorAll('.kd:checked').forEach(x=>{if(x.dataset.mail)M.add(x.dataset.mail)});if($('#kdp').checked&&kk.mail)M.add(kk.mail);
    for(const a of (kk.autres||'').split(/[,;\s]+/))if(/@/.test(a))M.add(a);return [...M]};
   const sauve=async()=>{const y=await get('chantiers',c.id);y.signe=lire();y.maj=Date.now();await put('chantiers',y);return y};
+  $('#kdaP').onclick=()=>{const i=document.createElement('input');i.className='kda';i.type='email';i.inputMode='email';i.placeholder='ex. technique@client.fr';i.style.marginBottom='6px';$('#kdaL').append(i);i.focus()};
   $('#ksv').onclick=async()=>{await sauve();toast('Enregistré');render()};
   $('#kpv').onclick=async()=>{const w=window.open('','_blank');try{const y=await sauve();const f=await ficheClient(y);const u=URL.createObjectURL(f);if(w)w.location=u;else{const a=document.createElement('a');a.href=u;a.target='_blank';a.click()}}catch(e){if(w)w.close();console.error(e);toast('Aperçu impossible : '+e.message,6000)}};
   $('#kenv').onclick=async()=>{try{const y=await sauve();const DM=dests(y);if(!DM.length)return toast('Cochez au moins un destinataire avec une adresse mail');if(!y.signe.sig&&!confirm('Le client n\'a pas signé. Envoyer quand même ?'))return;
@@ -388,6 +423,9 @@ V.chantier=async p=>{
    <div id="pvZ" style="${pv.on?'':'display:none'};margin-top:8px">${PREVOIR.map((x,i)=>`<div class="chk"><input type="checkbox" class="pvx" value="${esc(x)}" id="pv${i}" ${(pv.items||[]).includes(x)?'checked':''}><label for="pv${i}" style="margin:0;color:inherit">${esc(x)}</label></div>`).join('')}
    <div class="chk"><input type="checkbox" class="pvx" value="Autres" id="pvA" ${(pv.items||[]).includes('Autres')?'checked':''}><label for="pvA" style="margin:0;color:inherit">Autres</label></div>
    <input id="pvT" placeholder="Préciser (ex. contacteur bypass, self d'entrée…)" value="${esc(pv.autre||'')}" style="${(pv.items||[]).includes('Autres')?'':'display:none'}"></div></div>`;
+  {const mr=(c.machines||[]).filter(m=>m.aprevoir||m.rfaits);if(mr.length)h+=`<div class="card" style="padding:12px"><h2 style="margin:0 0 6px">Remplacements de pièces par machine</h2><p class="mut" style="margin:0 0 6px">Repris du rapport de maintenance Excel.</p>
+   ${mr.map(m=>`<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(m.repere||'Machine')}</b>${m.site?' <span class="mut">· '+esc(m.site)+'</span>':''}<div class="mut">${esc([m.marque,m.modele,m.serie&&'n° '+m.serie].filter(Boolean).join(' · '))}</div>
+    ${m.aprevoir?`<div style="margin-top:4px"><b>À prévoir :</b> ${esc(m.aprevoir).split(/\s*\|\s*/).join('<br>')}</div>`:''}${m.rfaits?`<div class="mut" style="margin-top:4px"><b>Déjà faits :</b> ${esc(m.rfaits).split(/\s*\|\s*/).join(' · ')}</div>`:''}</div>`).join('')}</div>`}
   h+=`<p class="mut">Tout ce qui a été marqué « Pas fait », toutes visites confondues. Quand c'est réglé, touchez « Fait », ou prenez une photo de la correction : la ligne passe alors en « Fait » toute seule.</p>`;
   h+=ko.length?jours.map(d=>`<h3 style="margin:14px 0 6px;color:var(--pri)">Visite du ${esc(jourFr(ko.find(x=>dIso(x.date)===d).date))}</h3>`+ko.filter(x=>dIso(x.date)===d).map(x=>carte(x)).join('')).join(''):'<div class="card"><p class="ok" style="margin:0"><b>✓ Rien en attente</b> : tout ce qui était « Pas fait » a été réglé.</p></div>';
   if(ok.length)h+=`<h3 style="margin:18px 0 6px">Corrigé récemment</h3>`+ok.map(x=>carte(x,1)).join('');
@@ -765,6 +803,7 @@ function infosMachine(m){const L=[];if(m.site)L.push(['Site',m.site]);if(m.inter
  if(m.o_soc||qui(m,'o_')||m.o_mail)L.push(["Donneur d'ordre",[m.o_soc,qui(m,'o_'),m.o_tel||m.o_mob,m.o_mail].filter(Boolean).join(' · ')]);
  if(m.o_adr)L.push(["Adresse donneur d'ordre",m.o_adr]);if(m.s_adr)L.push(['Adresse du site',m.s_adr]);
  if(qui(m,'s_')||m.s_mail||m.s_tel)L.push(['Contact site',[qui(m,'s_'),m.s_tel||m.s_mob,m.s_mail].filter(Boolean).join(' · ')]);
+ if(m.aprevoir)L.push(['Remplacements à prévoir',m.aprevoir]);if(m.rfaits)L.push(['Remplacements faits',m.rfaits]);
  if(m.desc)L.push(['Description',m.desc]);if(m.suivi)L.push(['Remarques de suivi',m.suivi]);return L}
 const MCH=[['repere','Repère / emplacement','ex. Onduleur A – salle B'],['marque','Marque','ex. Socomec'],['modele','Type / modèle','ex. Masterys BC'],['puissance','Puissance','ex. 120 kVA'],['serie','N° de série','ex. 21A045678'],['annee','Année','ex. 2019'],['notes','Remarques','']];
 async function machinesExport(c){await charge('exceljs.min.js','ExcelJS');const wb=new ExcelJS.Workbook();wb.creator='ACTEIS ENR';const ws=wb.addWorksheet('Machines');
@@ -783,7 +822,7 @@ const CT_K=[['societe|raison|entreprise','soc'],['adresse','adr'],['civilite','c
 const colMachine=h=>{h=normH(h);if(!h)return null;
  if(h==='site')return 'site';
  const px=h.match(/^(ordre|donneur d ordre|site) (.+)$/);if(px){const z=CT_K.find(([r])=>new RegExp('^('+r+')').test(px[2]));if(z)return (px[1]==='site'?'s_':'o_')+z[1]}
- if(/^n ?(d )?intervention|^ref intervention/.test(h))return 'interv';if(h==='description')return 'desc';if(/remarques? de suivi|^suivi/.test(h))return 'suivi';
+ if(/^n ?(d )?intervention|^ref intervention/.test(h))return 'interv';if(/remplacements? (a prevoir|a faire)|^a prevoir/.test(h))return 'aprevoir';if(/remplacements? (faits?|realises?)/.test(h))return 'rfaits';if(h==='description')return 'desc';if(/remarques? de suivi|^suivi/.test(h))return 'suivi';
  if(/remarque|commentaire|observation/.test(h))return 'notes';if(/(^| )(n ?de )?seri|^sn$|serial|^ns$|n serie/.test(h))return 'serie';if(/^marque|^marques|fabricant|fabricant|constructeur|brand/.test(h))return 'marque';
  if(/puissance|kva|kw|^p$/.test(h))return 'puissance';if(/annee|mise en service|^mes$|date fab/.test(h))return 'annee';
  if(/type|modele|model|reference|ref machine/.test(h))return 'modele';if(/repere|emplacement|localisation|nom|machine|equipement|designation|tag/.test(h))return 'repere';
@@ -1138,7 +1177,7 @@ V.outlook=async p=>{
  let ev=[];try{let u=`https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=${d0.toISOString()}&endDateTime=${d1.toISOString()}&$select=id,subject,start,end,location,bodyPreview,isAllDay&$orderby=start/dateTime&$top=200`;
   while(u){const r=await fetch(u,{headers:{Authorization:'Bearer '+tk,Prefer:'outlook.timezone="Europe/Paris"'}});if(!r.ok)throw new Error('Outlook '+r.status);const j=await r.json();ev.push(...j.value);u=j['@odata.nextLink']}}
  catch(e){app.innerHTML=`<div class="card"><p>Lecture de l'agenda impossible : ${esc(e.message)}</p></div>`;return}
- const cs=await all('chantiers');const parOlk=Object.fromEntries(cs.filter(c=>c.outlookId).map(c=>[c.outlookId,c]));
+ const cs=await all('chantiers');const parOlk=Object.fromEntries(cs.flatMap(c=>[c.outlookId,...(c.outlookIds||[])].filter(Boolean).map(o=>[o,c])));
  const dt=e=>new Date(e.start.dateTime);
  app.innerHTML=`<div class="card"><p class="mut" style="margin:0">Rendez-vous du ${dFr(d0)} au ${dFr(d1)}. Le n° d'intervention est repéré tout seul dans l'objet ou le texte du rendez-vous ; vérifiez-le ou corrigez-le avant de créer le dossier.</p>
   <div class="row" style="margin-top:8px"><button class="b" id="plus" style="min-height:40px">Voir plus loin (+60 jours)</button></div></div>
@@ -1254,7 +1293,7 @@ async function machinesDepuisRapport(c){
 /* ---------- Machines envoyées par le rapport de maintenance : import automatique ---------- */
 function chantierPourSite(cs,site,ref){
  const s=normH(site),r=normH(ref);let best=null,sc=0;
- for(const c of cs){let k=0;const rf=normH(c.ref);if(r&&rf&&rf===r)k=3;
+ for(const c of cs){let k=0;const rf=normH(c.ref);if(r&&rf&&rf===r)k=3;if(r&&(c.refs||[]).some(x=>normH(x).replace(/^fi?/,'')===r.replace(/^fi?/,'')))k=3;
   if(r&&rf&&rf.replace(/^fi?/,'')===r.replace(/^fi?/,''))k=3;for(const v of [c.client,c.nom].map(normH).filter(Boolean)){if(v===s)k=Math.max(k,2);else if(s.length>=5&&v.length>=5&&(v.includes(s)||s.includes(v)))k=Math.max(k,1)}
   if(k>sc||(k&&k===sc&&(c.maj||0)>(best.maj||0))){best=c;sc=k}}
  return best}
