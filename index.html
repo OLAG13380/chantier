@@ -154,17 +154,17 @@ async function envoyer(files,titre,texte,mail,cc,geste){
    d.innerHTML=`<div class="card" style="max-width:440px;width:100%;margin:0"><h2 style="margin-top:0">✅ Prêt à envoyer</h2><p style="margin:4px 0">${files.length?esc(files.map(f=>f.name).join(', ')):''}</p>${mail?`<p class="mut" style="margin:4px 0">À : ${esc(mail)}${cc?'<br>Copie : '+esc(cc):''}</p>`:''}
     <div class="row" style="gap:8px;margin-top:12px"><button class="b grow" id="evx">Annuler</button><button class="b p grow" id="evo">📧 Préparer le mail</button></div></div>`;
    document.body.append(d);d.querySelector('#evx').onclick=()=>{d.remove();ok()};d.querySelector('#evo').onclick=async()=>{d.remove();await envoyer(files,titre,texte,mail,cc,true);ok()}})}
- const cfS=await conf();const SIG=cfS.sigHtml?{html:cfS.sigHtml,txt:cfS.sigTxt||''}:null;const texteSig=SIG?sansSignatureAppli(texte)+(SIG.txt?'\n\n'+SIG.txt:''):texte;
- const mobile=matchMedia('(pointer:coarse)').matches;
- if(mobile&&navigator.canShare&&navigator.canShare({files})){
-  if(mail||cc){const tx=(mail||'')+(cc?(mail?' ; copie : ':'copie : ')+cc:'');try{navigator.clipboard.writeText([mail,cc].filter(Boolean).join(', ')).catch(()=>{});toast('Copié : '+tx+' — collez-le dans le mail',8000)}catch(e){toast('Destinataire : '+tx,8000)}}
-  try{await navigator.share({files,title:titre,text:texteSig});return}catch(e){if(e.name==='AbortError')return}
- }
+ const cfS=await conf();const SIG=cfS.sigHtml?{html:cfS.sigHtml,txt:cfS.sigTxt||''}:null;let texteSig=SIG?sansSignatureAppli(texte)+(SIG.txt?'\n\n'+SIG.txt:''):texte;
  if(navigator.onLine&&compte()){const w=window.open('','_blank');
   try{if(w)w.document.write('<p style="font:16px sans-serif;padding:20px">Préparation du mail dans Outlook…</p>');const u=await brouillonOutlook(files,titre,SIG?sansSignatureAppli(texte):texte,mail,cc,SIG);
-   if(w)w.location=u;else location.href=u;toast('Mail prêt dans Outlook avec '+(files.length>1?'les pièces jointes':'la pièce jointe')+' : vérifiez et cliquez sur Envoyer',8000);return}
+   if(w)w.location=u;else location.href=u;toast('Mail prêt dans Outlook avec '+(files.length>1?'les pièces jointes':'la pièce jointe')+' : vérifiez et cliquez sur Envoyer (il est aussi dans les Brouillons d\'Outlook)',9000);return}
   catch(e){console.warn('brouillon',e);if(w)w.close();if(e.message==='consent'){if(confirm('Pour joindre le PDF directement dans Outlook, il faut autoriser une fois l\'appli à préparer vos mails. Autoriser maintenant ? (relancez ensuite l\'envoi)'))MS.acquireTokenRedirect({scopes:MAIL_SCOPE,account:compte()});return}
-   toast('Outlook indisponible ('+e.message+') : mail préparé sans pièce jointe, fichiers dans Téléchargements',8000)}}
+   toast('Outlook indisponible ('+e.message+') : autre méthode d\'envoi',6000)}}
+ const mobile=matchMedia('(pointer:coarse)').matches;
+ if(mobile&&navigator.canShare&&navigator.canShare({files})){
+  if(mail||cc){const tx=(mail||'')+(cc?(mail?' ; copie : ':'copie : ')+cc:'');texteSig='À : '+tx+'\n\n'+texteSig}
+  try{navigator.clipboard.writeText(texteSig).catch(()=>{})}catch(e){}toast('Le texte du mail est copié : collez-le dans le mail (appui long > Coller)',9000);try{await navigator.share({files,title:titre});return}catch(e){if(e.name==='AbortError')return}
+ }
  const m='mailto:'+encodeURIComponent(mail||'')+'?'+(cc?'cc='+encodeURIComponent(cc)+'&':'')+'subject='+encodeURIComponent(titre)+'&body='+encodeURIComponent(texteSig+'\n\n(Pièces jointes : '+files.map(f=>f.name).join(', ')+' — fichiers enregistrés dans Téléchargements)');
  location.href=m;
  files.forEach((f,i)=>setTimeout(()=>dl(f,f.name),300+i*400));
@@ -366,6 +366,9 @@ V.chantier=async p=>{
   <label for="km">Mail</label><input id="km" type="email" inputmode="email" value="${esc(k.mail||c.mail||'')}">
   <div class="row" style="margin-top:12px;align-items:flex-end"><label for="ksu" class="grow" style="margin:0">Suivi de l'intervention (photos, machines, notes de réunion)</label><button type="button" class="b" id="ksr" style="min-height:38px">↻ Reprendre les commentaires</button></div>
   <textarea id="ksu" rows="6" placeholder="Les commentaires des photos s'ajoutent ici ; vous pouvez les retoucher.">${esc(k.suivi??'')}</textarea>
+  <h3 style="margin:14px 0 2px">Signataire</h3>
+  <label for="ksc">Civilité</label><input id="ksc" list="kcs" value="${esc(k.sCiv??k.civ??'')}" placeholder="M., Mme, Dr…" autocomplete="off">
+  <div class="row" style="gap:8px"><div class="grow"><label for="ksn">Nom</label><input id="ksn" value="${esc(k.sNom??k.nom??'')}"></div><div class="grow"><label for="ksp">Prénom</label><input id="ksp" value="${esc(k.sPre??k.prenom??'')}"></div></div>
   <label for="kco">Commentaires du client</label><textarea id="kco" rows="4" placeholder="Remarques, réserves, demandes…">${esc(k.com||'')}</textarea>
   <label>Signature du client</label>
   <div style="position:relative;border:2px dashed var(--line);border-radius:10px;background:#fff;touch-action:none"><canvas id="sg" style="width:100%;height:190px;display:block;touch-action:none"></canvas>
@@ -395,7 +398,7 @@ V.chantier=async p=>{
   cv.onpointermove=e=>{if(!tr)return;const q=pt(e);ctx.beginPath();ctx.moveTo(...tr);ctx.lineTo(...q);ctx.stroke();tr=q};
   cv.onpointerup=cv.onpointercancel=()=>{tr=null};
   $('#sgc').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);vide=true;modif=true;$('#sgh').textContent='Signez ici avec le doigt'};
-  const lire=()=>({civ:$('#kc').value.trim(),nom:$('#kn').value.trim(),prenom:$('#kp').value.trim(),fonction:$('#kf').value.trim(),mail:$('#km').value.trim(),suivi:$('#ksu').value.trim(),com:$('#kco').value.trim(),
+  const lire=()=>({civ:$('#kc').value.trim(),nom:$('#kn').value.trim(),prenom:$('#kp').value.trim(),fonction:$('#kf').value.trim(),mail:$('#km').value.trim(),sCiv:$('#ksc').value.trim(),sNom:$('#ksn').value.trim(),sPre:$('#ksp').value.trim(),suivi:$('#ksu').value.trim(),com:$('#kco').value.trim(),
    sig:vide?'':(modif?(()=>{const o=document.createElement('canvas');o.width=600;o.height=Math.round(600*cv.height/cv.width);const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,o.height);g.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.85)})():k.sig),
    date:vide?0:(modif?Date.now():k.date),dest:[...app.querySelectorAll('.kd:checked')].map(x=>x.value).concat($('#kdp').checked?['present']:[]),autres:[...app.querySelectorAll('.kda')].map(x=>x.value.trim()).filter(Boolean).join(', ')});
   const dests=y=>{const kk=y.signe,M=new Set();app.querySelectorAll('.kd:checked').forEach(x=>{if(x.dataset.mail)M.add(x.dataset.mail)});if($('#kdp').checked&&kk.mail)M.add(kk.mail);
@@ -725,7 +728,7 @@ async function creerRapport(c,jours,format,ids,complet){
      y+=3}}
    const k=c.signe;if(k&&(k.nom||k.suivi||k.com||k.sig)){sec('Client');
     const lg=(a,b)=>{if(!b)return;const y0=y;txt(a,{b:1,w:40});const h1=y-y0;y=y0;txt(b,{x:M+42,w:CW-42});y=Math.max(y,y0+h1)+0.5};
-    lg('Nom',[k.civ,k.nom&&k.nom.toUpperCase(),k.prenom].filter(Boolean).join(' '));lg('Fonction',k.fonction);lg('Mail',k.mail);
+    lg('Nom',[k.civ,k.nom&&k.nom.toUpperCase(),k.prenom].filter(Boolean).join(' '));lg('Fonction',k.fonction);lg('Mail',k.mail);lg('Signataire',[k.sCiv,k.sPre,k.sNom&&k.sNom.toUpperCase()].filter(Boolean).join(' '));
     if(k.suivi){y+=3;txt("Suivi de l'intervention",{b:1,c:[11,93,99]});k.suivi.split('\n').forEach(l=>txt(l,{s:9.5}))}
     if(k.com){y+=3;txt('Commentaires du client',{b:1,c:[11,93,99]});txt(k.com)}
     if(k.sig){y+=3;saut(50);txt('Signature du client',{b:1,c:[11,93,99]});y+=1;const im=await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=k.sig});let w=80,h=w*im.height/im.width;if(h>40){h=40;w=h*im.width/im.height}pdf.addImage(k.sig,'JPEG',M,y,w,h);y+=h+2;txt(`Signé le ${dFr(k.date)} à ${hFr(k.date)}`,{s:8.5,c:[91,102,112]})}}}
@@ -788,7 +791,7 @@ async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf
  y+=4;txt('Signature du client',{b:1,s:13,c:[11,93,99]});y+=2;
  pdf.rect(M,y,95,48);if(k.sig){const im=await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=k.sig});let w=91,h=w*im.height/im.width;if(h>44){h=44;w=h*im.width/im.height}pdf.addImage(k.sig,'JPEG',M+2,y+2,w,h)}
  else{pdf.setFontSize(10);pdf.setTextColor(150);pdf.text('Non signé',M+4,y+8)}
- y+=52;txt(k.sig?`Signé le ${dFr(k.date)} à ${hFr(k.date)} par ${[k.civ,k.prenom,k.nom].filter(Boolean).join(' ')}`:'',{s:9,c:[91,102,112]});
+ const sgn=[k.sCiv??k.civ,k.sPre??k.prenom,(k.sNom??k.nom)&&(k.sNom??k.nom).toUpperCase()].filter(Boolean).join(' ');y+=52;txt(k.sig?`Signé le ${dFr(k.date)} à ${hFr(k.date)}${sgn?' par '+sgn:''}`:(sgn?'Signataire : '+sgn:''),{s:9,c:[91,102,112]});
  pdf.setFontSize(8);pdf.setTextColor(91,102,112);pdf.text(net('ACTEIS ENR – Plan-de-Cuques · document généré par ACTEIS Chantier'),PW/2,290,{align:'center'});
  return new File([pdf.output('blob')],`Bon_${fname(c.nom)}_${dIso(k.date||Date.now())}${k.sig?'_signe':''}.pdf`,{type:'application/pdf'})}
 
@@ -909,8 +912,19 @@ async function exporter(c){
  o.docs=[];for(const d of await by('docs','c',c.id))o.docs.push({...d,blob:await b64(d.blob)});
  const f=new File([JSON.stringify(o)],`Chantier_${fname(c.nom)}_${dIso(Date.now())}.json`,{type:'application/json'});
  const cf=await conf();
- if(f.size>20e6)toast('Fichier de '+Math.round(f.size/1e6)+' Mo : préférez OneDrive au mail',5000);
- await envoyer([f],'Transfert chantier '+c.nom,'Fichier de transfert ACTEIS Chantier : à ouvrir avec « Importer » sur l\'autre appareil.',cf.mailPC);
+ const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0007;z-index:50;display:flex;align-items:flex-end;justify-content:center';
+ const peut=navigator.canShare&&navigator.canShare({files:[f]});
+ d.innerHTML=`<div class="card" style="width:100%;max-width:520px;margin:0;border-radius:16px 16px 0 0;padding:16px"><h2 style="margin-top:0">Transférer « ${esc(c.nom)} »</h2>
+  <p class="mut" style="margin:0 0 10px">Fichier de ${taille(f.size)}. Sur l'autre appareil, ouvrez l'appli et touchez « Importer » sur l'écran d'accueil.</p>
+  ${peut?`<button class="b p w" id="tq" style="margin-bottom:8px">📲 Sans réseau : Partage à proximité / Bluetooth</button>`:''}
+  <button class="b w" id="tf" style="margin-bottom:8px">💾 Enregistrer le fichier (câble USB, clé USB)</button>
+  <button class="b w" id="tm" style="margin-bottom:8px">📧 Par mail (réseau nécessaire)</button>
+  <button class="b w" id="tx">Annuler</button></div>`;
+ document.body.append(d);const fin=()=>d.remove();d.querySelector('#tx').onclick=fin;
+ if(peut)d.querySelector('#tq').onclick=async()=>{fin();try{await navigator.share({files:[f],title:'Transfert chantier '+c.nom})}catch(e){if(e.name!=='AbortError')toast('Partage impossible : '+e.message,6000)}};
+ d.querySelector('#tf').onclick=()=>{fin();dl(f,f.name);toast('Fichier enregistré dans Téléchargements : copiez-le sur l\'autre appareil, puis « Importer »',8000)};
+ d.querySelector('#tm').onclick=async()=>{fin();if(f.size>20e6)toast('Fichier de '+Math.round(f.size/1e6)+' Mo : préférez OneDrive au mail',5000);
+  await envoyer([f],'Transfert chantier '+c.nom,'Fichier de transfert ACTEIS Chantier : à ouvrir avec « Importer » sur l\'autre appareil.',cf.mailPC,'',true)};
 }
 $('#fDoc').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length||!docChantier)return;
  for(const f of fs)await put('docs',{id:uid(),chantierId:docChantier,nom:f.name||('Document_'+dIso(Date.now())),blob:new Blob([await f.arrayBuffer()],{type:f.type}),date:Date.now()});
