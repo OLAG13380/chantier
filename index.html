@@ -147,22 +147,47 @@ async function render(){const f=V[cur.v]||V.home;scrollTo(0,0);try{await f(cur.p
 
 /* ---------- Partage / envoi ---------- */
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+function sansSignatureAppli(t){const i=Math.max(t.lastIndexOf('Cordialement,'),t.lastIndexOf('distinguées.'));if(i<0)return t;const j=t.indexOf('\n',i);return j<0?t:t.slice(0,j)}
 async function envoyer(files,titre,texte,mail,cc,geste){
  if(!geste&&!(navigator.userActivation&&navigator.userActivation.isActive)){
   return new Promise(ok=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0007;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px';
    d.innerHTML=`<div class="card" style="max-width:440px;width:100%;margin:0"><h2 style="margin-top:0">✅ Prêt à envoyer</h2><p style="margin:4px 0">${files.length?esc(files.map(f=>f.name).join(', ')):''}</p>${mail?`<p class="mut" style="margin:4px 0">À : ${esc(mail)}${cc?'<br>Copie : '+esc(cc):''}</p>`:''}
     <div class="row" style="gap:8px;margin-top:12px"><button class="b grow" id="evx">Annuler</button><button class="b p grow" id="evo">📧 Préparer le mail</button></div></div>`;
    document.body.append(d);d.querySelector('#evx').onclick=()=>{d.remove();ok()};d.querySelector('#evo').onclick=async()=>{d.remove();await envoyer(files,titre,texte,mail,cc,true);ok()}})}
+ const cfS=await conf();const SIG=cfS.sigHtml?{html:cfS.sigHtml,txt:cfS.sigTxt||''}:null;const texteSig=SIG?sansSignatureAppli(texte)+(SIG.txt?'\n\n'+SIG.txt:''):texte;
  const mobile=matchMedia('(pointer:coarse)').matches;
  if(mobile&&navigator.canShare&&navigator.canShare({files})){
   if(mail||cc){const tx=(mail||'')+(cc?(mail?' ; copie : ':'copie : ')+cc:'');try{navigator.clipboard.writeText([mail,cc].filter(Boolean).join(', ')).catch(()=>{});toast('Copié : '+tx+' — collez-le dans le mail',8000)}catch(e){toast('Destinataire : '+tx,8000)}}
-  try{await navigator.share({files,title:titre,text:texte});return}catch(e){if(e.name==='AbortError')return}
+  try{await navigator.share({files,title:titre,text:texteSig});return}catch(e){if(e.name==='AbortError')return}
  }
- const m='mailto:'+encodeURIComponent(mail||'')+'?'+(cc?'cc='+encodeURIComponent(cc)+'&':'')+'subject='+encodeURIComponent(titre)+'&body='+encodeURIComponent(texte+'\n\n(Pièces jointes : '+files.map(f=>f.name).join(', ')+' — fichiers enregistrés dans Téléchargements)');
+ if(navigator.onLine&&compte()){const w=window.open('','_blank');
+  try{if(w)w.document.write('<p style="font:16px sans-serif;padding:20px">Préparation du mail dans Outlook…</p>');const u=await brouillonOutlook(files,titre,SIG?sansSignatureAppli(texte):texte,mail,cc,SIG);
+   if(w)w.location=u;else location.href=u;toast('Mail prêt dans Outlook avec '+(files.length>1?'les pièces jointes':'la pièce jointe')+' : vérifiez et cliquez sur Envoyer',8000);return}
+  catch(e){console.warn('brouillon',e);if(w)w.close();if(e.message==='consent'){if(confirm('Pour joindre le PDF directement dans Outlook, il faut autoriser une fois l\'appli à préparer vos mails. Autoriser maintenant ? (relancez ensuite l\'envoi)'))MS.acquireTokenRedirect({scopes:MAIL_SCOPE,account:compte()});return}
+   toast('Outlook indisponible ('+e.message+') : mail préparé sans pièce jointe, fichiers dans Téléchargements',8000)}}
+ const m='mailto:'+encodeURIComponent(mail||'')+'?'+(cc?'cc='+encodeURIComponent(cc)+'&':'')+'subject='+encodeURIComponent(titre)+'&body='+encodeURIComponent(texteSig+'\n\n(Pièces jointes : '+files.map(f=>f.name).join(', ')+' — fichiers enregistrés dans Téléchargements)');
  location.href=m;
  files.forEach((f,i)=>setTimeout(()=>dl(f,f.name),300+i*400));
  if(files.length)toast('Mail préparé. Les fichiers sont dans Téléchargements : glissez-les dans le mail',8000);
 }
+
+/* ---------- Brouillon Outlook avec pièces jointes (Microsoft Graph) ---------- */
+const MAIL_SCOPE=['Mail.ReadWrite'];
+async function brouillonOutlook(files,titre,texte,mail,cc,SIG){await msPret;const a=compte();if(!MS||!a)throw new Error('login');
+ let tk;try{tk=(await MS.acquireTokenSilent({scopes:MAIL_SCOPE,account:a})).accessToken}catch(e){throw new Error('consent')}
+ const G=async(u,o={})=>{const r=await fetch(u.startsWith('http')?u:'https://graph.microsoft.com/v1.0'+u,{...o,headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json',...(o.headers||{})}});if(!r.ok)throw new Error('Outlook '+r.status);return r.status===204?null:r.json()};
+ const adr=t=>String(t||'').split(/[,;]+/).map(x=>x.trim()).filter(x=>/@/.test(x)).map(x=>({emailAddress:{address:x}}));
+ const petits=files.filter(f=>f.size<=3e6),gros=files.filter(f=>f.size>3e6);
+ const att=[];for(const f of petits)att.push({'@odata.type':'#microsoft.graph.fileAttachment',name:f.name,contentType:f.type||'application/octet-stream',contentBytes:(await b64(f)).split(',')[1]});
+ let corps={contentType:'Text',content:texte};
+ if(SIG){const d=document.createElement('div');d.innerHTML=SIG.html;let n=0;
+  for(const im of d.querySelectorAll('img')){const m=(im.getAttribute('src')||'').match(/^data:([^;]+);base64,(.+)$/);if(!m)continue;const id='sig'+(++n)+'@acteis';
+   att.push({'@odata.type':'#microsoft.graph.fileAttachment',name:'signature'+n+'.'+(m[1].split('/')[1]||'png'),contentType:m[1],contentBytes:m[2],isInline:true,contentId:id});im.setAttribute('src','cid:'+id)}
+  corps={contentType:'HTML',content:'<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">'+esc(texte).replace(/\n/g,'<br>')+'</div><br>'+d.innerHTML}}
+ const msg=await G('/me/messages',{method:'POST',body:JSON.stringify({subject:titre,body:corps,toRecipients:adr(mail),ccRecipients:adr(cc),attachments:att})});
+ for(const f of gros){const up=await G(`/me/messages/${msg.id}/attachments/createUploadSession`,{method:'POST',body:JSON.stringify({AttachmentItem:{attachmentType:'file',name:f.name,size:f.size,contentType:f.type||'application/octet-stream'}})});
+  const C=320*1024*10;for(let i=0;i<f.size;i+=C){const part=f.slice(i,Math.min(i+C,f.size));const r=await fetch(up.uploadUrl,{method:'PUT',headers:{'Content-Range':`bytes ${i}-${i+part.size-1}/${f.size}`},body:part});if(!r.ok)throw new Error('pièce jointe '+r.status)}}
+ return msg.webLink}
 const b64=blob=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(blob)});
 const unb64=async u=>(await fetch(u)).blob();
 const taille=n=>n<1e6?Math.max(1,Math.round(n/1e3))+' ko':(n/1e6).toFixed(1).replace('.',',')+' Mo';
@@ -1081,13 +1106,19 @@ V.reglages=async()=>{
  <label for="te">Nom du technicien (apparaît sur les rapports)</label><input id="te" value="${esc(cf.tech)}">
  <label for="m1">Adresse mail par défaut pour les rapports photos</label><input id="m1" type="email" value="${esc(cf.mailRapport)}">
  <label for="m2">Adresse mail du PC (transferts et réunions)</label><input id="m2" type="email" value="${esc(cf.mailPC)}" placeholder="ex. olivier@acteis-enr.fr">
+ <label>Signature des mails</label><p class="mut" style="margin:2px 0 6px">Dans Outlook, écrivez un nouveau mail, sélectionnez votre signature, copiez-la (Ctrl+C) et collez-la ici (Ctrl+V). Elle sera ajoutée à tous les mails de l'appli.</p>
+ <div id="sgh2" contenteditable="true" style="min-height:90px;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;color:#111;overflow:auto">${cf.sigHtml||''}</div>
+ <button type="button" class="b" id="sgx" style="margin-top:6px;min-height:38px">Effacer la signature</button>
  <button class="b p w" style="margin-top:16px">Enregistrer</button></form>
  <div class="card"><h2>Synchronisation OneDrive</h2><p class="mut" id="cpt"></p><div class="row"><button type="button" class="b p grow" id="cx">Se connecter</button><button type="button" class="b grow" id="sn">Synchroniser maintenant</button></div><p class="mut">Les chantiers, photos et réunions sont copiés dans le dossier OneDrive « ACTEIS Chantier » et retrouvés sur tous vos appareils connectés au même compte. Sans réseau, tout reste sur l'appareil et part au retour du réseau.</p></div>
  <div class="card"><h2>Stockage</h2><p class="mut">${use} ${pers?'Données protégées contre l\'effacement automatique.':'Installez l\'appli sur l\'écran d\'accueil pour protéger les données.'}</p><p class="mut">Pensez à transférer les chantiers terminés vers le PC, puis à les supprimer du téléphone.</p></div>
  <div class="card"><h2>Installer l'appli</h2><p class="mut"><b>Android</b> : Chrome → menu ⋮ → « Installer l'application ».<br><b>iPhone</b> : Safari → Partager → « Sur l'écran d'accueil ».<br><b>PC</b> : Edge ou Chrome → icône d'installation dans la barre d'adresse.</p><p class="mut">Version 1.0 · ACTEIS ENR</p></div>`;
  {const a=compte();$('#cpt').textContent=a?'Connecté : '+a.username+(etat.der?' · dernière synchro '+hFr(etat.der):''):'Non connecté.';$('#cx').textContent=a?'Se déconnecter':'Se connecter';
  $('#cx').onclick=()=>a?deconnexion():connexion();$('#sn').onclick=()=>synchro(true)}
- $('#f').onsubmit=async e=>{e.preventDefault();await put('reglages',{k:'conf',v:{tech:$('#te').value.trim(),mailRapport:$('#m1').value.trim(),mailPC:$('#m2').value.trim()}});toast('Réglages enregistrés');history.back()};
+ $('#sgx').onclick=()=>{$('#sgh2').innerHTML=''};
+ $('#f').onsubmit=async e=>{e.preventDefault();const sg=$('#sgh2');sg.querySelectorAll('script,style,meta,link,iframe,object').forEach(x=>x.remove());sg.querySelectorAll('*').forEach(x=>[...x.attributes].forEach(a=>{if(/^on/i.test(a.name))x.removeAttribute(a.name)}));
+  const sigHtml=sg.textContent.trim()||sg.querySelector('img')?sg.innerHTML.trim():'';
+  await put('reglages',{k:'conf',v:{...cf,tech:$('#te').value.trim(),mailRapport:$('#m1').value.trim(),mailPC:$('#m2').value.trim(),sigHtml,sigTxt:sigHtml?sg.innerText.trim():''}});toast('Réglages enregistrés');history.back()};
 };
 
 
