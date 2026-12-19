@@ -158,7 +158,7 @@ async function envoyer(files,titre,texte,mail,cc,geste){
  if(navigator.onLine&&compte()){const w=window.open('','_blank');
   try{if(w)w.document.write('<p style="font:16px sans-serif;padding:20px">Préparation du mail dans Outlook…</p>');const u=await brouillonOutlook(files,titre,SIG?sansSignatureAppli(texte):texte,mail,cc,SIG);
    if(w)w.location=u;else location.href=u;toast('Mail prêt dans Outlook avec '+(files.length>1?'les pièces jointes':'la pièce jointe')+' : vérifiez et cliquez sur Envoyer (il est aussi dans les Brouillons d\'Outlook)',9000);return}
-  catch(e){console.warn('brouillon',e);if(w)w.close();if(e.message==='consent'){if(confirm('Pour joindre le PDF directement dans Outlook, il faut autoriser une fois l\'appli à préparer vos mails. Autoriser maintenant ? (relancez ensuite l\'envoi)'))MS.acquireTokenRedirect({scopes:MAIL_SCOPE,account:compte()});return}
+  catch(e){console.warn('brouillon',e);if(w)w.close();if(e.message==='consent'){if(confirm('Pour que le PDF soit joint tout seul dans Outlook, il faut autoriser une fois l\'appli à préparer vos mails.\n\nOK : ouvrir la page Microsoft pour autoriser (relancez ensuite l\'envoi).\nAnnuler : envoyer quand même, à l\'ancienne.')){MS.acquireTokenRedirect({scopes:MAIL_SCOPE,account:compte()});return}}else 
    toast('Outlook indisponible ('+e.message+') : autre méthode d\'envoi',6000)}}
  const mobile=matchMedia('(pointer:coarse)').matches;
  if(mobile&&navigator.canShare&&navigator.canShare({files})){
