@@ -253,6 +253,7 @@ V.chantier=async p=>{
   ${ms.map((m,i)=>`<div class="card" style="padding:10px" data-m="${i}"><div class="row"><b class="grow">${esc(m.repere||'Machine '+(i+1))}</b><button type="button" class="del" data-ms="${i}" aria-label="Supprimer la machine">${POUBELLE}</button></div>
    <div class="row" style="gap:10px;align-items:center;margin:4px 0 2px">${m.photoId?`<img data-et="${esc(m.photoId)}" alt="Étiquette" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none">`:''}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><button type="button" class="b" data-etq="${i}" style="min-height:44px">📷 ${m.photoId?'Reprendre l\'étiquette':'Photo de l\'étiquette'}</button><button type="button" class="b" data-etp="${i}" style="min-height:44px">🖼 Choisir dans les photos</button>${m.photoId?`<button type="button" class="b p" data-ocr="${i}" style="min-height:44px">🔍 Lire l'étiquette</button>`:''}</div></div>
    ${MCH.map(([k,l,ph])=>`<label>${l}</label><input data-k="${k}" value="${esc(m[k]||'')}" placeholder="${ph}">`).join('')}
+   ${infosMachine(m).length?`<div style="background:var(--soft,#eef5f5);border-radius:10px;padding:8px 10px;margin-top:10px;font-size:14px">${infosMachine(m).map(([a,b])=>`<div style="margin:2px 0"><b>${esc(a)} :</b> ${esc(b).replace(/\n/g,'<br>')}</div>`).join('')}</div>`:''}
    <h3 style="margin:14px 0 4px;font-size:16px">Relevés : mesures et alarmes (${(m.releves||[]).length})</h3>
    ${(m.releves||[]).map((r,j)=>`<div data-r="${j}" style="border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;display:flex;gap:8px;align-items:flex-start">
      ${r.photoId?`<img data-rp="${esc(r.photoId)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:8px;flex:none;cursor:pointer">`:''}
@@ -263,7 +264,7 @@ V.chantier=async p=>{
    <div class="row" style="gap:6px"><button type="button" class="b grow" data-rph="${i}" style="min-height:44px">📷 Relevé en photo</button><button type="button" class="b" data-rpk="${i}" style="min-height:44px" title="Choisir dans les photos">🖼</button><button type="button" class="b" data-rsp="${i}" style="min-height:44px">+ Sans photo</button></div></div>`).join('')||'<div class="card"><p class="mut" style="margin:0">Aucune machine pour l\'instant.</p></div>'}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b p grow" id="madd">+ Ajouter une machine</button></div>
   <div class="row" style="gap:8px;margin-top:8px"><button class="b grow" id="mexp" ${ms.length?'':'disabled'}>Exporter vers Excel</button><button class="b grow" id="mimp">Importer (Excel / CSV)</button></div>
-  <button class="b w" id="mrap" style="margin-top:8px">📥 Machines envoyées par le rapport de maintenance</button>
+  <button class="b w" id="mrap" style="margin-top:8px">📥 Ajouter des sites envoyés par le rapport de maintenance</button>
   <input type="file" id="mfi" accept=".xlsx,.xlsm,.csv,.txt" hidden>
   <datalist id="rlInt">${RL_INT.map(x=>`<option value="${x}">`).join('')}</datalist><datalist id="rlUn">${['V','A','Hz','%','min','h','°C','kVA','kW','kVAr','Ah','mΩ','—'].map(x=>`<option value="${x}">`).join('')}</datalist><div style="height:40px"></div>`;
   app.innerHTML=h;
@@ -312,7 +313,12 @@ V.chantier=async p=>{
   <div style="position:relative;border:2px dashed var(--line);border-radius:10px;background:#fff;touch-action:none"><canvas id="sg" style="width:100%;height:190px;display:block;touch-action:none"></canvas>
    <span id="sgh" class="mut" style="position:absolute;left:12px;bottom:8px;pointer-events:none">${k.sig?'':'Signez ici avec le doigt'}</span></div>
   <div class="row" style="margin-top:6px"><button type="button" class="b" id="sgc" style="min-height:40px">Effacer la signature</button><span class="mut grow" style="text-align:right">${k.date?'Signé le '+dFr(k.date)+' à '+hFr(k.date):''}</span></div>
-  <div class="row" style="margin-top:12px;gap:8px"><button class="b grow" id="ksv">Enregistrer</button><button class="b p grow" id="kenv">📩 Enregistrer et envoyer</button></div></div>`;
+  <h2 style="margin-top:18px">Destinataires du rapport</h2>
+  ${(()=>{const D=k.dest||null;const C=contactsMachines(c);return `${C.length?C.map((x,i)=>`<div class="chk"><input type="checkbox" class="kd" id="kd${i}" value="${esc(x.k)}" data-mail="${esc(x.mail)}" ${(D?D.includes(x.k):false)?'checked':''} ${x.mail?'':'disabled'}><label for="kd${i}" style="margin:0;color:inherit"><b>${esc(x.role)}</b>${x.soc?' · '+esc(x.soc):''} — ${esc([x.civ,x.pre,x.nom].filter(Boolean).join(' ')||'—')} <span class="mut">${esc(x.mail||'pas de mail')}${x.tel?' · '+esc(x.tel):''}</span></label></div>`).join(''):'<p class="mut" style="margin:4px 0">Aucun contact venu du rapport de maintenance (onglet Machines).</p>'}
+  <div class="chk"><input type="checkbox" id="kdp" ${(D?D.includes('present'):true)?'checked':''}><label for="kdp" style="margin:0;color:inherit"><b>Client présent</b> <span class="mut">(mail saisi plus haut)</span></label></div>
+  <label for="kda">Autres adresses (séparées par des virgules)</label><input id="kda" type="email" multiple inputmode="email" value="${esc(k.autres||'')}" placeholder="ex. technique@client.fr">`})()}
+  <button type="button" class="b w" id="kpv" style="margin-top:12px">👁 Aperçu du rapport PDF</button>
+  <div class="row" style="margin-top:8px;gap:8px"><button class="b grow" id="ksv">Enregistrer</button><button class="b p grow" id="kenv">📩 Enregistrer et envoyer</button></div></div>`;
   app.innerHTML=h;
   const suiviPhotos=async()=>{const y=await get('chantiers',c.id);const L=[];
    for(const x of (await by('photos','c',c.id)).filter(x=>x.comment&&!/^Étiquette machine|^Relevé –/.test(x.comment)).sort((a,b)=>a.date-b.date))L.push(`- ${dFr(x.date)} · ${x.cat}${x.statut?' · '+ST[x.statut]+(x.faitLe&&x.statut==='oui'?' (corrigé le '+dFr(x.faitLe)+')':''):''} : ${x.comment}`);
@@ -332,13 +338,16 @@ V.chantier=async p=>{
   $('#sgc').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);vide=true;modif=true;$('#sgh').textContent='Signez ici avec le doigt'};
   const lire=()=>({civ:$('#kc').value.trim(),nom:$('#kn').value.trim(),prenom:$('#kp').value.trim(),fonction:$('#kf').value.trim(),mail:$('#km').value.trim(),suivi:$('#ksu').value.trim(),com:$('#kco').value.trim(),
    sig:vide?'':(modif?(()=>{const o=document.createElement('canvas');o.width=600;o.height=Math.round(600*cv.height/cv.width);const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,o.height);g.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.85)})():k.sig),
-   date:vide?0:(modif?Date.now():k.date)});
+   date:vide?0:(modif?Date.now():k.date),dest:[...app.querySelectorAll('.kd:checked')].map(x=>x.value).concat($('#kdp').checked?['present']:[]),autres:$('#kda').value.trim()});
+  const dests=y=>{const kk=y.signe,M=new Set();app.querySelectorAll('.kd:checked').forEach(x=>{if(x.dataset.mail)M.add(x.dataset.mail)});if($('#kdp').checked&&kk.mail)M.add(kk.mail);
+   for(const a of (kk.autres||'').split(/[,;\s]+/))if(/@/.test(a))M.add(a);return [...M]};
   const sauve=async()=>{const y=await get('chantiers',c.id);y.signe=lire();y.maj=Date.now();await put('chantiers',y);return y};
   $('#ksv').onclick=async()=>{await sauve();toast('Enregistré');render()};
-  $('#kenv').onclick=async()=>{try{const y=await sauve();if(!y.signe.nom)return toast('Indiquez au moins le nom du client');if(!y.signe.sig&&!confirm('Le client n\'a pas signé. Envoyer quand même ?'))return;
+  $('#kpv').onclick=async()=>{const w=window.open('','_blank');try{const y=await sauve();const f=await ficheClient(y);const u=URL.createObjectURL(f);if(w)w.location=u;else{const a=document.createElement('a');a.href=u;a.target='_blank';a.click()}}catch(e){if(w)w.close();console.error(e);toast('Aperçu impossible : '+e.message,6000)}};
+  $('#kenv').onclick=async()=>{try{const y=await sauve();const DM=dests(y);if(!DM.length)return toast('Cochez au moins un destinataire avec une adresse mail');if(!y.signe.sig&&!confirm('Le client n\'a pas signé. Envoyer quand même ?'))return;
    const f=await ficheClient(y);await put('docs',{id:uid(),chantierId:y.id,nom:f.name,blob:f,date:Date.now(),auto:1});const cf=await conf();const kk=y.signe;
-   const qui=[kk.civ,kk.prenom,kk.nom].filter(Boolean).join(' ');
-   await envoyer([f],`${titreRap(y).replace('Rapport','Bon')} – ${y.nom}${y.client?' – '+y.client:''} – ${dFr(kk.date||Date.now())}`,`Bonjour ${salut(kk)},\n\nNous vous prions de bien vouloir trouver ci-joint le bon d'intervention « ${y.nom} »${y.ref?' (n° '+y.ref+')':''} du ${dFr(kk.date||Date.now())}${kk.sig?', signé':''}.\n\nNous vous prions d'agréer, ${appel(kk)}, l'expression de nos salutations distinguées.\n\n${signature(cf)}`,kk.mail||y.mail||cf.mailRapport,y.mailCc);render()}
+   const qui=[kk.civ,kk.prenom,kk.nom].filter(Boolean).join(' ');const PR=(kk.dest||[]).includes('present')&&DM.length===1?kk:{};
+   await envoyer([f],`${titreRap(y).replace('Rapport','Bon')} – ${y.nom}${y.client?' – '+y.client:''} – ${dFr(kk.date||Date.now())}`,`Bonjour ${salut(PR)},\n\nNous vous prions de bien vouloir trouver ci-joint le bon d'intervention « ${y.nom} »${y.ref?' (n° '+y.ref+')':''} du ${dFr(kk.date||Date.now())}${kk.sig?', signé':''}.\n\nNous vous prions d'agréer, ${appel(PR)}, l'expression de nos salutations distinguées.\n\n${signature(cf)}`,DM.join(', '),y.mailCc);toast('Rapport rangé dans Documents : il part dans le dossier OneDrive à la prochaine synchro',6000);render()}
    catch(e){console.error(e);toast('Envoi impossible : '+e.message,6000)}};
  }else if(tab==='reste'){
   const all=await by('photos','c',c.id);
@@ -648,6 +657,7 @@ async function creerRapport(c,jours,format,ids,complet){
     for(const m of ms){saut(30);y+=2;txt(m.repere||'Machine',{b:1,s:12,c:[11,93,99]});
      if(m.photoId){const ph=await get('photos',m.photoId);if(ph){const im=await imgInfo(ph.blob,800);let W=60,H=W*im.h/im.w;if(H>45){H=45;W=H*im.w/im.h}saut(H+3);pdf.addImage(u8(im.buf),'JPEG',M,y,W,H);y+=H+2}}
      for(const [k,l] of MCH.slice(1))if(m[k]){const y0=y;txt(l,{b:1,w:40});const h1=y-y0;y=y0;txt(m[k],{x:M+42,w:CW-42});y=Math.max(y,y0+h1)+0.5}
+     for(const [l,v] of infosMachine(m)){const y0=y;txt(l,{b:1,w:40});const h1=y-y0;y=y0;txt(v,{x:M+42,w:CW-42});y=Math.max(y,y0+h1)+0.5}
      if((m.releves||[]).length){y+=2;txt('Relevés',{b:1,c:[11,93,99]});for(const r of m.releves){txt(`${dFr(r.date)} · ${r.intitule||'Relevé'} : ${[r.valeur,r.unite].filter(Boolean).join(' ')||'-'}`,{x:M+3,w:CW-3})}}
      y+=3}}
    const k=c.signe;if(k&&(k.nom||k.suivi||k.com||k.sig)){sec('Client');
@@ -705,7 +715,7 @@ async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf
  txt('Client présent',{b:1,s:13,c:[11,93,99]});y+=2;
  ligne('Nom',[k.civ,k.nom&&k.nom.toUpperCase(),k.prenom].filter(Boolean).join(' '));ligne('Fonction',k.fonction);ligne('Mail',k.mail);
  if((c.machines||[]).length){y+=4;txt((c.machines.length>1?'Machines':'Machine')+' concernée'+(c.machines.length>1?'s':''),{b:1,s:13,c:[11,93,99]});y+=1;
-  for(const mm of c.machines){if(y>255){pdf.addPage();y=M}y+=1.5;txt(mm.repere||'Machine',{b:1,s:10.5});txt([mm.marque,mm.modele,mm.puissance,mm.serie&&'N° de série '+mm.serie,mm.annee&&'mise en service '+mm.annee].filter(Boolean).join(' · ')||'-',{s:9.5,x:M+3,w:CW-3});if(mm.notes)txt(mm.notes,{s:9.5,x:M+3,w:CW-3,c:[91,102,112]})}}
+  for(const mm of c.machines){if(y>255){pdf.addPage();y=M}y+=1.5;txt(mm.repere||'Machine',{b:1,s:10.5});txt([mm.marque,mm.modele,mm.puissance,mm.serie&&'N° de série '+mm.serie,mm.annee&&'mise en service '+mm.annee].filter(Boolean).join(' · ')||'-',{s:9.5,x:M+3,w:CW-3});if(mm.notes)txt(mm.notes,{s:9.5,x:M+3,w:CW-3,c:[91,102,112]});for(const [l,v] of infosMachine(mm)){if(y>270){pdf.addPage();y=M}txt(l+' : '+v,{s:9,x:M+3,w:CW-3,c:[60,70,80]})}}}
  if(prevoirTxt(c)){y+=4;txt('À prévoir',{b:1,s:13,c:[11,93,99]});y+=1;txt(prevoirTxt(c))}
  if(k.suivi){y+=4;txt("Suivi de l'intervention",{b:1,s:13,c:[11,93,99]});y+=2;for(const l of k.suivi.split('\n')){if(y>250){pdf.addPage();y=M}txt(l,{s:10})}}
  if(y>215){pdf.addPage();y=M}
@@ -720,6 +730,17 @@ async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf
  return new File([pdf.output('blob')],`Bon_${fname(c.nom)}_${dIso(k.date||Date.now())}${k.sig?'_signe':''}.pdf`,{type:'application/pdf'})}
 
 const RL_INT=['Tension entrée L1-N','Tension entrée L2-N','Tension entrée L3-N','Tension entrée composée','Courant entrée','Fréquence entrée','Tension sortie L1-N','Tension sortie L2-N','Tension sortie L3-N','Courant sortie L1','Courant sortie L2','Courant sortie L3','Fréquence sortie','Charge sortie','Puissance sortie','Tension batterie','Courant batterie','Autonomie','Température','THDi','THDu','Alarme','Événement','Mode de fonctionnement'];
+const qui=(o,p)=>[o[p+'civ'],o[p+'pre'],o[p+'nom']].filter(Boolean).join(' ');
+function contactsMachines(c){const L=[],vus=new Set();
+ for(const m of c.machines||[])for(const [p,role] of [['o_',"Donneur d'ordre"],['s_','Site']]){const nom=qui(m,p),mail=m[p+'mail'],soc=p==='o_'?m.o_soc:m.site;
+  if(!nom&&!mail)continue;const k=(mail||nom).toLowerCase();if(vus.has(k))continue;vus.add(k);
+  L.push({k,role,soc:soc||'',civ:m[p+'civ']||'',nom:m[p+'nom']||'',pre:m[p+'pre']||'',tel:m[p+'tel']||m[p+'mob']||'',mail:mail||''})}
+ return L}
+function infosMachine(m){const L=[];if(m.site)L.push(['Site',m.site]);if(m.interv)L.push(["N° d'intervention",m.interv]);
+ if(m.o_soc||qui(m,'o_')||m.o_mail)L.push(["Donneur d'ordre",[m.o_soc,qui(m,'o_'),m.o_tel||m.o_mob,m.o_mail].filter(Boolean).join(' · ')]);
+ if(m.o_adr)L.push(["Adresse donneur d'ordre",m.o_adr]);if(m.s_adr)L.push(['Adresse du site',m.s_adr]);
+ if(qui(m,'s_')||m.s_mail||m.s_tel)L.push(['Contact site',[qui(m,'s_'),m.s_tel||m.s_mob,m.s_mail].filter(Boolean).join(' · ')]);
+ if(m.desc)L.push(['Description',m.desc]);if(m.suivi)L.push(['Remarques de suivi',m.suivi]);return L}
 const MCH=[['repere','Repère / emplacement','ex. Onduleur A – salle B'],['marque','Marque','ex. Socomec'],['modele','Type / modèle','ex. Masterys BC'],['puissance','Puissance','ex. 120 kVA'],['serie','N° de série','ex. 21A045678'],['annee','Année','ex. 2019'],['notes','Remarques','']];
 async function machinesExport(c){await charge('exceljs.min.js','ExcelJS');const wb=new ExcelJS.Workbook();wb.creator='ACTEIS ENR';const ws=wb.addWorksheet('Machines');
  ws.columns=[{header:'Chantier',width:26},{header:"N° d'intervention",width:16},{header:'Client',width:22},...MCH.map(([k,l])=>({header:l,width:k==='notes'?36:18}))];
@@ -733,8 +754,12 @@ async function machinesExport(c){await charge('exceljs.min.js','ExcelJS');const 
  await put('docs',{id:uid(),chantierId:c.id,nom:f.name,blob:f,date:Date.now(),auto:1});const cf=await conf();
  await envoyer([f],`Machines – ${c.nom}${c.ref?' – '+c.ref:''}`,`Liste des machines du dossier « ${c.nom} »${c.ref?' (n° '+c.ref+')':''} pour le rapport de maintenance.`,cf.mailPC)}
 const normH=t=>String(t??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const CT_K=[['societe|raison|entreprise','soc'],['adresse','adr'],['civilite','civ'],['prenom','pre'],['nom','nom'],['mobile|portable','mob'],['tel|phone','tel'],['mail','mail']];
 const colMachine=h=>{h=normH(h);if(!h)return null;
- if(/(^| )(n ?de )?seri|^sn$|serial|^ns$|n serie/.test(h))return 'serie';if(/marque|fabricant|constructeur|brand/.test(h))return 'marque';
+ if(h==='site')return 'site';
+ const px=h.match(/^(ordre|donneur d ordre|site) (.+)$/);if(px){const z=CT_K.find(([r])=>new RegExp('^('+r+')').test(px[2]));if(z)return (px[1]==='site'?'s_':'o_')+z[1]}
+ if(/^n ?(d )?intervention|^ref intervention/.test(h))return 'interv';if(h==='description')return 'desc';if(/remarques? de suivi|^suivi/.test(h))return 'suivi';
+ if(/remarque|commentaire|observation/.test(h))return 'notes';if(/(^| )(n ?de )?seri|^sn$|serial|^ns$|n serie/.test(h))return 'serie';if(/^marque|^marques|fabricant|fabricant|constructeur|brand/.test(h))return 'marque';
  if(/puissance|kva|kw|^p$/.test(h))return 'puissance';if(/annee|mise en service|^mes$|date fab/.test(h))return 'annee';
  if(/type|modele|model|reference|ref machine/.test(h))return 'modele';if(/repere|emplacement|localisation|nom|machine|equipement|designation|tag/.test(h))return 'repere';
  if(/remarque|commentaire|note|observation/.test(h))return 'notes';return null};
@@ -1184,12 +1209,16 @@ async function machinesDepuisRapport(c){
  if(!navigator.onLine)return toast('Il faut du réseau pour lire OneDrive');if(!compte())return toast('Connectez-vous d\'abord (bouton en haut)');
  let L=[];try{const r=await g('/me/drive/root:/'+[DOSSIER,MACH_OD].map(encodeURIComponent).join('/')+':/children?$top=200');if(r.status===404)L=[];else L=(await r.json()).value.filter(i=>i.file&&/\.(csv|xlsx)$/i.test(i.name))}catch(e){return toast('Lecture OneDrive impossible : '+e.message,6000)}
  if(!L.length)return toast('Aucune machine envoyée : dans le rapport de maintenance, utilisez le bouton « Envoyer la machine à l\'appli »',7000);
- L.sort((a,b)=>b.lastModifiedDateTime.localeCompare(a.lastModifiedDateTime));
+ L.sort((a,b)=>a.name.localeCompare(b.name,'fr'));
  const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0007;z-index:50;display:flex;align-items:flex-end;justify-content:center';
- d.innerHTML=`<div class="card" style="width:100%;max-width:560px;max-height:80vh;overflow:auto;margin:0;border-radius:16px 16px 0 0;padding:14px"><div class="row"><h2 class="grow" style="margin:0">Machines du rapport de maintenance</h2><button class="b" id="mx" style="min-height:40px">Fermer</button></div><p class="mut">Un fichier par site. Touchez celui de ce chantier : ses machines s'ajoutent (sans doublon sur le n° de série).</p>
-  <div class="list">${L.map((i,k)=>`<div data-k="${k}" style="cursor:pointer"><div class="grow"><b>${esc(i.name.replace(/\.(csv|xlsx)$/i,''))}</b><div class="mut">mis à jour le ${dFr(i.lastModifiedDateTime)}</div></div><span>›</span></div>`).join('')}</div></div>`;
+ d.innerHTML=`<div class="card" style="width:100%;max-width:560px;max-height:85vh;overflow:auto;margin:0;border-radius:16px 16px 0 0;padding:14px"><div class="row"><h2 class="grow" style="margin:0">Sites du rapport de maintenance</h2><button class="b" id="mx" style="min-height:40px">Fermer</button></div>
+  <p class="mut">Cochez un ou plusieurs sites : toutes leurs machines, avec contacts et remarques, s'ajoutent à ce chantier (sans doublon sur le n° de série).</p>
+  ${L.map((i,k)=>`<div class="chk"><input type="checkbox" id="ms${k}" value="${k}"><label for="ms${k}" style="margin:0;color:inherit"><b>${esc(i.name.replace(/\.(csv|xlsx)$/i,''))}</b> <span class="mut">— mis à jour le ${dFr(i.lastModifiedDateTime)}</span></label></div>`).join('')}
+  <button class="b p w" id="mok" style="margin-top:10px">Ajouter les sites cochés</button></div>`;
  document.body.append(d);d.onclick=e=>{if(e.target===d)d.remove()};d.querySelector('#mx').onclick=()=>d.remove();
- d.querySelectorAll('[data-k]').forEach(el=>el.onclick=async()=>{const it=L[+el.dataset.k];d.remove();try{const b=await (await telecharge(it)).blob();const n=await machinesImport(c,new File([b],it.name,{type:b.type}));toast(n+' machine(s) ajoutée(s) ou mises à jour');render()}catch(e){console.error(e);toast('Import impossible : '+e.message,6000)}})}
+ d.querySelector('#mok').onclick=async()=>{const ks=[...d.querySelectorAll('input:checked')].map(x=>+x.value);if(!ks.length)return toast('Cochez au moins un site');d.remove();let n=0;
+  try{for(const k of ks){const it=L[k];const b=await (await telecharge(it)).blob();n+=await machinesImport(c,new File([b],it.name,{type:b.type||'text/csv'}))}
+   toast(n+' machine(s) ajoutée(s) ou mises à jour ('+ks.length+' site(s))',5000);render()}catch(e){console.error(e);toast('Import impossible : '+e.message,6000)}}}
 
 /* ---------- Machines envoyées par le rapport de maintenance : import automatique ---------- */
 function chantierPourSite(cs,site,ref){
