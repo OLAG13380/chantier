@@ -1190,6 +1190,27 @@ async function machinesDepuisRapport(c){
   <div class="list">${L.map((i,k)=>`<div data-k="${k}" style="cursor:pointer"><div class="grow"><b>${esc(i.name.replace(/\.(csv|xlsx)$/i,''))}</b><div class="mut">mis à jour le ${dFr(i.lastModifiedDateTime)}</div></div><span>›</span></div>`).join('')}</div></div>`;
  document.body.append(d);d.onclick=e=>{if(e.target===d)d.remove()};d.querySelector('#mx').onclick=()=>d.remove();
  d.querySelectorAll('[data-k]').forEach(el=>el.onclick=async()=>{const it=L[+el.dataset.k];d.remove();try{const b=await (await telecharge(it)).blob();const n=await machinesImport(c,new File([b],it.name,{type:b.type}));toast(n+' machine(s) ajoutée(s) ou mises à jour');render()}catch(e){console.error(e);toast('Import impossible : '+e.message,6000)}})}
+
+/* ---------- Machines envoyées par le rapport de maintenance : import automatique ---------- */
+function chantierPourSite(cs,site,ref){
+ const s=normH(site),r=normH(ref);let best=null,sc=0;
+ for(const c of cs){let k=0;const rf=normH(c.ref);if(r&&rf&&rf===r)k=3;
+  for(const v of [c.client,c.nom].map(normH).filter(Boolean)){if(v===s)k=Math.max(k,2);else if(s.length>=5&&v.length>=5&&(v.includes(s)||s.includes(v)))k=Math.max(k,1)}
+  if(k>sc||(k&&k===sc&&(c.maj||0)>(best.maj||0))){best=c;sc=k}}
+ return best}
+async function machinesAuto(){
+ let L;try{const r=await g('/me/drive/root:/'+[DOSSIER,MACH_OD].map(encodeURIComponent).join('/')+':/children?$top=200');if(r.status===404)return 0;L=(await r.json()).value.filter(i=>i.file&&/\.csv$/i.test(i.name))}catch(e){return 0}
+ const V=(await get('reglages','machAuto'))?.v||{};let n=0;
+ for(const it of L){const sg=it.eTag||it.lastModifiedDateTime;if(V[it.name]===sg)continue;
+  const b=await (await telecharge(it)).blob();const txt=await b.text();
+  const lig=txt.replace(/^\ufeff/,'').split(/\r?\n/).filter(l=>l.trim());if(lig.length<2){V[it.name]=sg;continue}
+  const h=lig[0].split(';').map(normH),iS=h.indexOf('site'),iR=h.findIndex(x=>/^ref/.test(x)&&/rapport|interv/.test(x));
+  const d=lig[1].split(';').map(x=>x.replace(/"/g,'').trim());
+  const site=(iS>=0&&d[iS])||it.name.replace(/\.csv$/i,''),ref=iR>=0?d[iR]:'';
+  let c=chantierPourSite(await all('chantiers'),site,ref);
+  if(!c){c={id:uid(),nom:site,client:site,ref:/^F\d{4}-\d{4}$/i.test(ref)?ref.toUpperCase():'',type:'Maintenance préventive',machines:[],cree:Date.now(),maj:Date.now()};await put('chantiers',c)}
+  n+=await machinesImport(c,new File([b],it.name,{type:'text/csv'}));V[it.name]=sg;await put('reglages',{k:'machAuto',v:V})}
+ return n}
 async function telecharge(item){const r=await fetch(item['@microsoft.graph.downloadUrl']);if(!r.ok)throw new Error('téléchargement '+r.status);return r}
 async function tirer(){
  let chg=0;
@@ -1225,6 +1246,7 @@ async function synchro(manuel){
  if(!navigator.onLine){badge('Hors ligne');if(manuel)toast('Pas de réseau : synchronisation au retour du réseau');return}
  etat.run=1;badge('Synchro…');
  try{ET=await etags();await pousser();const chg=await tirer();await put('reglages',{k:'etags',v:ET});try{badge('Dossiers…');await miroir()}catch(e){console.warn('miroir',e)}
+  try{const nm=await machinesAuto();if(nm){if(['home','chantier'].includes(cur.v)&&!REC.mr)render();toast(nm+' machine(s) reçue(s) du rapport de maintenance',5000)}}catch(e){console.warn('machinesAuto',e)}
   etat.der=Date.now();badge('À jour','Dernière synchro '+hFr(etat.der));
   if(chg&&['home','chantier'].includes(cur.v)&&!REC.mr)render();if(manuel)toast(chg?chg+' élément(s) reçu(s)':'Tout est à jour');
  }catch(e){console.warn(e);if(ET)try{await put('reglages',{k:'etags',v:ET})}catch(_){}
