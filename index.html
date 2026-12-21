@@ -212,11 +212,14 @@ async function sigDepuisEnvoyes(G){
    // remonter jusqu'au conteneur direct de body, puis supprimer ce noeud et tout ce qui suit
    let x=coupe;if(x.closest('.WordSection1')){const ws=x.closest('.WordSection1');while(x.parentNode!==ws)x=x.parentNode;while(x){const nx=x.nextSibling;x.remove();x=nx}}
    else{x=n;while(x){const nx=x.nextSibling;x.remove();x=nx}}}
+  {const racine0=B.querySelector('.WordSection1')||B;const HDR=/(^|\n|\s)(De|From)\s*:[\s\S]{0,300}(Envoy[ée]|Sent|Date)\s*:/i;
+   const h=[...racine0.querySelectorAll('*')].find(e=>e.textContent.length<900&&HDR.test(e.textContent));
+   if(h){let x=h;while(x.parentNode&&x.parentNode!==racine0)x=x.parentNode;if(x.parentNode===racine0){while(x){const nx=x.nextSibling;x.remove();x=nx}}}}
   let el=B.querySelector('#Signature,#signature,[id^="Signature"],#ms-outlook-mobile-signature');
   if(el&&!estMoi(el.textContent))el=null;
   if(!el){// Outlook classique : bloc qui contient le nom, et tout ce qui suit
    const racine=B.querySelector('.WordSection1')||B;const cands=[...racine.querySelectorAll(BLOC)].filter(e=>estMoi(e.textContent)&&e.textContent.length<200);
-   if(!cands.length)continue;let x=cands[cands.length-1];while(x.parentNode&&x.parentNode!==racine)x=x.parentNode;
+   if(!cands.length)continue;let x=cands.find(e=>!/(^|\s)(À|A|To|Cc)\s*:/i.test(e.textContent))||cands[0];while(x.parentNode&&x.parentNode!==racine)x=x.parentNode;
    const w=doc.createElement('div');while(x){const nx=x.nextSibling;w.append(x);x=nx}el=w}
   if(!el.textContent.trim())continue;
   el.querySelectorAll('script,style,meta,link,iframe,object').forEach(x=>x.remove());
