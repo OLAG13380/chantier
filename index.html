@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ACTEIS Chantier</title>
 <meta name="theme-color" content="#0b5d63">
-<script>try{const t=localStorage.getItem('theme'),c=localStorage.getItem('couleur');if(t)document.documentElement.dataset.theme=t;if(c){document.documentElement.dataset.couleur=c;if(c==='bleu')document.querySelector('meta[name=theme-color]').content='#1f5fa6'}}catch(e){}</script>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -34,9 +33,6 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 input,textarea,select{width:100%;font:16px system-ui,sans-serif;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink)}
 textarea{min-height:90px;resize:vertical}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-:root[data-theme=clair]{color-scheme:light}:root[data-theme=sombre]{color-scheme:dark}
-:root[data-couleur=bleu]{--pri:#1f5fa6;--pri2:light-dark(#e2ebf7,#14263b)}
-.seg{display:flex;gap:6px;margin:6px 0 4px}.seg button{flex:1;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px system-ui,sans-serif;cursor:pointer}.seg button.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .tabs{display:flex;gap:6px;margin:0 0 12px}
 .tabs button{flex:1 1 auto;padding:0 4px;min-height:44px;border:0;border-radius:9px;background:var(--pri2);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer}
 @media(max-width:400px){.tabs{gap:4px}.tabs button{font-size:14px}}
@@ -71,19 +67,6 @@ img.full{width:100%;border-radius:10px;display:block}
 #vw img{position:absolute;left:50%;top:50%;max-width:100%;max-height:100%;transform-origin:0 0;will-change:transform}
 #vw .bar{display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;color:#fff}
 #vw .bar button,#vw .bas button{min-height:44px;min-width:44px;border-radius:10px;border:0;background:#ffffff22;color:#fff;font:600 16px system-ui;padding:0 12px;cursor:pointer}
-#lx{position:fixed;inset:0;z-index:21;background:#000;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#lx .bar{display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;color:#fff}
-#lx button{min-height:44px;min-width:44px;border-radius:10px;border:0;background:#ffffff22;color:#fff;font:600 15px system-ui;padding:0 12px;cursor:pointer}
-#lx button.on{background:var(--acc);color:#000}
-#lx .zone{flex:1;overflow:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
-#lx .pg{position:relative;width:100%}#lx .pg img{width:100%;display:block}#lx .pg.cadre{touch-action:none;cursor:crosshair}
-#lx .mw{position:absolute;border:1.5px solid #ffd23fcc;background:#ffd23f22;border-radius:3px;cursor:pointer;box-sizing:content-box;margin:-2px;padding:2px}
-#lx .mw.on{background:#2f8cff77;border-color:#2f8cff}
-#lx #lxr{position:absolute;border:2px dashed var(--acc);background:#f2a90033;pointer-events:none}
-#lx .bas{color:#fff;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:#111;max-height:46vh;overflow:auto}
-#lx .lxs{font-size:14px;color:#cfd6d6}#lx input{background:#fff;color:#111;font:600 17px ui-monospace,Consolas,monospace;letter-spacing:.5px}
-#lx .lxch{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}#lx .lxch button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;padding:6px 10px;background:var(--pri)}
-#lx .lxch small{font-weight:400;font-size:12px;opacity:.8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #vw .bas{color:#fff;padding:10px 12px calc(12px + env(safe-area-inset-bottom));font-size:15px;background:#000c}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -156,7 +139,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 /* ---------- Navigation ---------- */
 let cur={v:'home',p:{}};
 function nav(v,p={},replace){cur={v,p};history[replace?'replaceState':'pushState']({v,p},'');render()}
-addEventListener('popstate',e=>{if(document.getElementById('vw')||document.getElementById('lx'))return;if(REC.mr&&REC.mr.state!=='inactive'){history.pushState(cur,'');toast('Arrêtez d\'abord l\'enregistrement');return}cur=e.state||{v:'home',p:{}};render()});
+addEventListener('popstate',e=>{if(document.getElementById('vw'))return;if(REC.mr&&REC.mr.state!=='inactive'){history.pushState(cur,'');toast('Arrêtez d\'abord l\'enregistrement');return}cur=e.state||{v:'home',p:{}};render()});
 $('#back').onclick=()=>history.back();
 $('#set').onclick=()=>nav('reglages');
 function head(t,back){$('#ttl').textContent=t;$('#back').hidden=!back}
@@ -272,11 +255,11 @@ const V={};
 V.home=async()=>{
  head('ACTEIS Chantier',false);
  await recuperer();
- const cs=(await all('chantiers')).sort((a,b)=>b.maj-a.maj);
+ const cs=(await all('chantiers')).sort((a,b)=>((a.termine?1:0)-(b.termine?1:0))||(b.maj-a.maj));const i1=cs.findIndex(c=>c.termine);
  const ph=await all('photos'),re=await all('reunions');
  app.innerHTML=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">Mes chantiers</h2><button class="b" id="olk" title="Interventions programmées dans Outlook">📅 Outlook</button><button class="b" id="imp">Importer</button></div>
  ${cs.length>1?`<div class="row" style="margin-top:8px;gap:8px"><button class="b grow" id="fus" style="min-height:42px">🔗 Fusionner des interventions</button></div><div id="fusBar" style="display:none;margin-top:8px"><p class="mut" style="margin:0 0 6px">Cochez les interventions à regrouper (2 ou plus), puis « Fusionner ».</p><div class="row" style="gap:8px"><button class="b grow" id="fusX" style="min-height:42px">Annuler</button><button class="b p grow" id="fusOk" style="min-height:42px" disabled>Fusionner</button></div></div>`:''}
- <div class="list" style="margin-top:8px">${cs.map(c=>`<div data-id="${esc(c.id)}"><input type="checkbox" class="fx" value="${esc(c.id)}" aria-label="Choisir ${esc(c.nom)}" style="display:none;width:26px;height:26px;flex:none;margin-right:8px"><div class="grow"><b>${esc(c.nom)}</b><div class="mut">${c.type?'<b>'+esc(c.type)+'</b> · ':''}${esc(c.client||'')}${c.client?' · ':''}${ph.filter(p=>p.chantierId===c.id).length} photo(s) · ${re.filter(r=>r.chantierId===c.id).length} réunion(s)</div></div><span class="mut">${dFr(c.maj)}</span><button type="button" class="del" data-sup="${esc(c.id)}" aria-label="Supprimer le chantier ${esc(c.nom)}" title="Supprimer">${POUBELLE}</button></div>`).join('')||'<p class="mut">Aucun chantier. Créez-en un avec le bouton en bas.</p>'}</div></div>
+ <div class="list" style="margin-top:8px">${cs.map((c,ix)=>`${ix===i1?`<h3 style="margin:16px 4px 4px;color:#14612f">✅ Interventions terminées</h3>`:''}<div data-id="${esc(c.id)}" ${c.termine?'style="opacity:.75"':''}><input type="checkbox" class="fx" value="${esc(c.id)}" aria-label="Choisir ${esc(c.nom)}" style="display:none;width:26px;height:26px;flex:none;margin-right:8px"><div class="grow"><b>${esc(c.nom)}</b>${c.termine?` <span class="tag" style="background:#d7f0dd;color:#14612f">Terminée ${dFr(c.termine.date)}</span>`:''}<div class="mut">${c.type?'<b>'+esc(c.type)+'</b> · ':''}${esc(c.client||'')}${c.client?' · ':''}${ph.filter(p=>p.chantierId===c.id).length} photo(s) · ${re.filter(r=>r.chantierId===c.id).length} réunion(s)</div></div><span class="mut">${dFr(c.maj)}</span><button type="button" class="del" data-sup="${esc(c.id)}" aria-label="Supprimer le chantier ${esc(c.nom)}" title="Supprimer">${POUBELLE}</button></div>`).join('')||'<p class="mut">Aucun chantier. Créez-en un avec le bouton en bas.</p>'}</div></div>
  <p class="mut">Tout est enregistré sur cet appareil et fonctionne sans réseau. Touchez « OneDrive » en haut et connectez-vous avec votre compte ACTEIS : chantiers, photos et réunions se retrouvent automatiquement sur le PC et le téléphone dès qu'il y a du réseau.</p>
  <div class="fab"><button class="b p" id="nv">+ Nouveau chantier</button></div>`;
  let modeFus=false;const majFus=()=>{const n=app.querySelectorAll('.fx:checked').length;const b=$('#fusOk');if(b){b.disabled=n<2;b.textContent=n>=2?'Fusionner ('+n+')':'Fusionner'}};
@@ -315,7 +298,7 @@ V.chantier=async p=>{
  const tab=p.tab||'photos';
  const nReste=(await by('photos','c',c.id)).filter(x=>x.statut==='non').length;
  const T=`<div class="tabs">${[['photos','Photos'],['reste','À faire'+(nReste?' ('+nReste+')':'')],['machines','Machines'+((c.machines||[]).length?' ('+c.machines.length+')':'')],['client','Client'+(c.signe&&c.signe.sig?' ✓':'')],['reunions','Réunions'],['docs','Docs'],['envoi','Envoyer']].map(([k,l])=>`<button class="${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>`;
- let h=`<div class="mut" style="margin-bottom:10px">${esc([c.type,c.client,c.adresse,c.ref&&('Affaire '+c.ref),c.mail&&('✉ '+c.mail),c.mailCc&&('copie '+c.mailCc)].filter(Boolean).join(' · '))} <a href="#" id="ed">modifier</a> · <a href="#" id="supC">supprimer</a></div>`+T;
+ let h=`<div class="mut" style="margin-bottom:10px">${esc([c.type,c.client,c.adresse,c.ref&&('Affaire '+c.ref),c.mail&&('✉ '+c.mail),c.mailCc&&('copie '+c.mailCc)].filter(Boolean).join(' · '))} <a href="#" id="ed">modifier</a> · <a href="#" id="supC">supprimer</a></div>`+(c.termine?`<div class="card" style="background:#e6f4ea;padding:10px;display:flex;align-items:center;gap:8px"><b class="grow" style="color:#14612f">✅ Intervention terminée le ${dFr(c.termine.date)} à ${hFr(c.termine.date)}</b><button type="button" class="b" id="rouv" style="min-height:40px">Rouvrir</button></div>`:`<button type="button" class="b p w" id="finI" style="margin-bottom:10px">✅ Intervention terminée</button>`)+T;
  if(tab==='photos'){
   const ps=(await by('photos','c',c.id)).sort((a,b)=>a.date-b.date);
   const selOn=SELP.cid===c.id;
@@ -334,7 +317,7 @@ V.chantier=async p=>{
   const ms=c.machines||[];
   h+=`<p class="mut">Les machines de ce dossier : plaque signalétique, puis relevés en photo (mesures, alarmes, autonomie). Elles s'échangent avec le rapport de maintenance Excel : « Exporter vers Excel » pour le PC, « Importer » pour reprendre la liste du PC.</p>
   ${ms.map((m,i)=>`<div class="card" style="padding:10px" data-m="${i}"><div class="row"><b class="grow">${esc(m.repere||'Machine '+(i+1))}</b><button type="button" class="del" data-ms="${i}" aria-label="Supprimer la machine">${POUBELLE}</button></div>
-   <div class="row" style="gap:10px;align-items:center;margin:4px 0 2px">${m.photoId?`<img data-et="${esc(m.photoId)}" alt="Étiquette" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none">`:''}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><button type="button" class="b" data-etq="${i}" style="min-height:44px">📷 ${m.photoId?'Reprendre l\'étiquette':'Photo de l\'étiquette'}</button><button type="button" class="b" data-etp="${i}" style="min-height:44px">🖼 Choisir dans les photos</button>${m.photoId?`<button type="button" class="b p" data-ocr="${i}" style="min-height:44px">🔍 Prendre le texte sur la photo</button>`:''}</div></div>
+   <div class="row" style="gap:10px;align-items:center;margin:4px 0 2px">${m.photoId?`<img data-et="${esc(m.photoId)}" alt="Étiquette" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none">`:''}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><button type="button" class="b" data-etq="${i}" style="min-height:44px">📷 ${m.photoId?'Reprendre l\'étiquette':'Photo de l\'étiquette'}</button><button type="button" class="b" data-etp="${i}" style="min-height:44px">🖼 Choisir dans les photos</button>${m.photoId?`<button type="button" class="b p" data-ocr="${i}" style="min-height:44px">🔍 Lire l'étiquette</button>`:''}</div></div>
    ${MCH.map(([k,l,ph])=>`<label>${l}</label><input data-k="${k}" value="${esc(m[k]||'')}" placeholder="${ph}">`).join('')}
    ${infosMachine(m).length?`<div style="background:var(--soft,#eef5f5);border-radius:10px;padding:8px 10px;margin-top:10px;font-size:14px">${infosMachine(m).map(([a,b])=>`<div style="margin:2px 0"><b>${esc(a)} :</b> ${esc(b).replace(/\n/g,'<br>')}</div>`).join('')}</div>`:''}
    <h3 style="margin:14px 0 4px;font-size:16px">Relevés : mesures et alarmes (${(m.releves||[]).length})</h3>
@@ -343,7 +326,7 @@ V.chantier=async p=>{
      <div class="grow" style="min-width:0"><input data-rk="intitule" list="rlInt" value="${esc(r.intitule||'')}" placeholder="Intitulé (ex. Tension sortie L1-N, Alarme…)" style="margin:0 0 6px">
      <div class="row" style="gap:6px"><input data-rk="valeur" value="${esc(r.valeur||'')}" placeholder="Valeur / libellé" class="grow" style="margin:0"><input data-rk="unite" list="rlUn" value="${esc(r.unite||'')}" placeholder="Unité" style="margin:0;width:80px;flex:none"></div>
      <div class="mut" style="font-size:12px;margin-top:4px">${dFr(r.date)}</div></div>
-     <div style="display:flex;flex-direction:column;gap:4px"><button type="button" class="del" data-rs="${j}" aria-label="Supprimer le relevé">${POUBELLE}</button>${r.photoId?`<button type="button" class="b" data-rocr="${j}" title="Prendre le texte sur la photo" style="min-height:36px;padding:0 8px">🔍</button>`:''}</div></div>`).join('')}
+     <div style="display:flex;flex-direction:column;gap:4px"><button type="button" class="del" data-rs="${j}" aria-label="Supprimer le relevé">${POUBELLE}</button>${r.photoId?`<button type="button" class="b" data-rocr="${j}" title="Lire la photo" style="min-height:36px;padding:0 8px">🔍</button>`:''}</div></div>`).join('')}
    <div class="row" style="gap:6px"><button type="button" class="b grow" data-rph="${i}" style="min-height:44px">📷 Relevé en photo</button><button type="button" class="b" data-rpk="${i}" style="min-height:44px" title="Choisir dans les photos">🖼</button><button type="button" class="b" data-rsp="${i}" style="min-height:44px">+ Sans photo</button></div></div>`).join('')||'<div class="card"><p class="mut" style="margin:0">Aucune machine pour l\'instant.</p></div>'}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b p grow" id="madd">+ Ajouter une machine</button></div>
   <div class="row" style="gap:8px;margin-top:8px"><button class="b grow" id="mexp" ${ms.length?'':'disabled'}>Exporter vers Excel</button><button class="b grow" id="mimp">Importer (Excel / CSV)</button></div>
@@ -359,13 +342,15 @@ V.chantier=async p=>{
   app.querySelectorAll('[data-etq]').forEach(b=>b.onclick=()=>{photoChantier=c.id;etiquetteDe=+b.dataset.etq;$('#fCam').click()});
 
   const lirePlaque=async i=>{const y=await get('chantiers',c.id);const m=y.machines[i];if(!m||!m.photoId)return;
-   await lecteurTexte({photoId:m.photoId,titre:'Étiquette – '+(m.repere||'Machine '+(i+1)),champs:MCH.filter(([k])=>k!=='repere').map(([k,l])=>[k,l]).concat([['repere','Repère']]),
-    valeurs:async()=>{const z=await get('chantiers',c.id);return (z.machines||[])[i]||{}},
-    poser:async(k,t)=>{await maj(L=>{if(!L[i])return;L[i][k]=k==='notes'&&L[i].notes?L[i].notes+' · '+t:t})}});render()};
-  const lireReleve=async(i,j)=>{const y=await get('chantiers',c.id);const r0=y.machines[i].releves[j];if(!r0||!r0.photoId)return;let jj=j;
-   await lecteurTexte({photoId:r0.photoId,titre:'Relevé – '+(y.machines[i].repere||'Machine '+(i+1)),champs:[['intitule','Intitulé'],['valeur','Valeur / libellé'],['unite','Unité'],['nouveau','+ Nouveau relevé (valeur)']],
-    valeurs:async()=>{const z=await get('chantiers',c.id);const r=((z.machines||[])[i]||{}).releves?.[jj]||{};return {intitule:r.intitule,valeur:r.valeur,unite:r.unite,nouveau:'même photo, ligne en plus'}},
-    poser:async(k,t)=>{await maj(L=>{const R=L[i]&&L[i].releves;if(!R||!R[jj])return;if(k==='nouveau'){const u=(t.match(/(kVAr|kVA|kW|Ah|Hz|min|°C|V|A|%|h)\s*$/)||[])[1]||'';R.splice(jj+1,0,{id:uid(),photoId:R[jj].photoId,date:R[jj].date,valeur:u?t.slice(0,-u.length).trim():t,unite:u});jj++}else if(k==='valeur'){const u=(t.match(/^(-?[\d.,]+)\s*(kVAr|kVA|kW|Ah|Hz|min|°C|V|A|%|h)$/)||[]);if(u[1]){R[jj].valeur=u[1];R[jj].unite=u[2]}else R[jj].valeur=t}else R[jj][k]=t})}});render()};
+   try{const o=await lirePhoto(m.photoId,'plaque');const pris=[];await maj(L=>{for(const k of ['marque','modele','puissance','serie','annee'])if(o[k]&&!L[i][k]){L[i][k]=o[k];pris.push(k)}});
+    toast(pris.length?'Lu sur l\'étiquette : '+pris.map(k=>o[k]).join(' · ')+' — vérifiez':'Rien de nouveau lu sur l\'étiquette (photo nette, de face, bien éclairée ?)',8000);render()}
+   catch(e){console.error(e);toast('Lecture impossible : '+(navigator.onLine?e.message:'la première lecture demande du réseau'),7000)}};
+  const lireReleve=async(i,j)=>{const y=await get('chantiers',c.id);const r=y.machines[i].releves[j];if(!r||!r.photoId)return;
+   try{const L2=await lirePhoto(r.photoId,'releve');if(!L2.length){toast('Aucune valeur lue (photo nette, sans reflet, assez près ?)',7000);return}
+    await maj(L=>{const R=L[i].releves;const a=R[j];const [p,...rest]=L2;if(!a.intitule)a.intitule=p.intitule;if(!a.valeur){a.valeur=p.valeur;a.unite=p.unite||a.unite}
+     rest.forEach((q,k)=>R.splice(j+1+k,0,{id:uid(),photoId:a.photoId,date:a.date,...q}))});
+    toast(L2.length+' valeur(s) lue(s) — vérifiez et corrigez si besoin',7000);render()}
+   catch(e){console.error(e);toast('Lecture impossible : '+(navigator.onLine?e.message:'la première lecture demande du réseau'),7000)}};
   app.querySelectorAll('[data-ocr]').forEach(b=>b.onclick=()=>lirePlaque(+b.dataset.ocr));
   app.querySelectorAll('[data-rocr]').forEach(b=>b.onclick=()=>lireReleve(+b.closest('[data-m]').dataset.m,+b.dataset.rocr));
   if(LIRE_APRES){const a=LIRE_APRES;LIRE_APRES=null;if(a.t==='plaque')lirePlaque(a.i);else lireReleve(a.i,a.j)}
@@ -431,9 +416,10 @@ V.chantier=async p=>{
   $('#ksv').onclick=async()=>{await sauve();toast('Enregistré');render()};
   $('#kpv').onclick=async()=>{const w=window.open('','_blank');try{const y=await sauve();const f=await ficheClient(y);const u=URL.createObjectURL(f);if(w)w.location=u;else{const a=document.createElement('a');a.href=u;a.target='_blank';a.click()}}catch(e){if(w)w.close();console.error(e);toast('Aperçu impossible : '+e.message,6000)}};
   $('#kenv').onclick=async()=>{try{const y=await sauve();const DM=dests(y);if(!DM.length)return toast('Cochez au moins un destinataire avec une adresse mail');if(!y.signe.sig&&!confirm('Le client n\'a pas signé. Envoyer quand même ?'))return;
-   const f=await ficheClient(y);await put('docs',{id:uid(),chantierId:y.id,nom:f.name,blob:f,date:Date.now(),auto:1});const cf=await conf();const kk=y.signe;
+   const f=await ficheClient(y);await put('docs',{id:uid(),chantierId:y.id,nom:f.name,blob:f,date:Date.now(),auto:1,bon:1,signe:!!(y.signe&&y.signe.sig)});window.planSync&&planSync();const cf=await conf();const kk=y.signe;
    const qui=[kk.civ,kk.prenom,kk.nom].filter(Boolean).join(' ');const PR=(kk.dest||[]).includes('present')&&DM.length===1?kk:{};
-   await envoyer([f],`${titreRap(y).replace('Rapport','Bon')} – ${y.nom}${y.client?' – '+y.client:''} – ${dFr(kk.date||Date.now())}`,`Bonjour ${salut(PR)},\n\nNous vous prions de bien vouloir trouver ci-joint le bon d'intervention « ${y.nom} »${y.ref?' (n° '+y.ref+')':''} du ${dFr(kk.date||Date.now())}${kk.sig?', signé':''}.\n\nNous vous prions d'agréer, ${appel(PR)}, l'expression de nos salutations distinguées.\n\n${signature(cf)}`,DM.join(', '),y.mailCc);toast('Rapport rangé dans Documents : il part dans le dossier OneDrive à la prochaine synchro',6000);render()}
+   await envoyer([f],`${titreRap(y).replace('Rapport','Bon')} – ${y.nom}${y.client?' – '+y.client:''} – ${dFr(kk.date||Date.now())}`,`Bonjour ${salut(PR)},\n\nNous vous prions de bien vouloir trouver ci-joint le bon d'intervention « ${y.nom} »${y.ref?' (n° '+y.ref+')':''} du ${dFr(kk.date||Date.now())}${kk.sig?', signé':''}.\n\nNous vous prions d'agréer, ${appel(PR)}, l'expression de nos salutations distinguées.\n\n${signature(cf)}`,DM.join(', '),y.mailCc);toast('Rapport rangé dans Documents : il part dans le dossier OneDrive à la prochaine synchro',6000);
+   if(kk.sig&&!y.termine)await terminerInterv(y.id,true);render()}
    catch(e){console.error(e);toast('Envoi impossible : '+e.message,6000)}};
  }else if(tab==='reste'){
   const all=await by('photos','c',c.id);
@@ -550,6 +536,8 @@ V.chantier=async p=>{
  }
  $('#supC').onclick=async e=>{e.preventDefault();if(await supprChantier(c.id))history.back()};
  $('#ed').onclick=e=>{e.preventDefault();nav('editChantier',{id:c.id})};
+ if($('#rouv'))$('#rouv').onclick=async()=>{if(!confirm('Rouvrir cette intervention ?'))return;const y=await get('chantiers',c.id);delete y.termine;y.maj=Date.now();await put('chantiers',y);toast('Intervention rouverte');render()};
+ if($('#finI'))$('#finI').onclick=()=>terminerInterv(c.id);
  app.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>nav('chantier',{id:c.id,tab:b.dataset.t},true));
 };
 
@@ -572,7 +560,7 @@ async function ajoutPhotos(files){
   if(navigator.geolocation)navigator.geolocation.getCurrentPosition(async g=>{const y=await get('photos',x.id);if(y){y.gps=[+g.coords.latitude.toFixed(6),+g.coords.longitude.toFixed(6)];await put('photos',y)}},()=>{},{timeout:15000,maximumAge:60000});
  }
  const c=await get('chantiers',photoChantier);c.maj=Date.now();await put('chantiers',c);
- if(releveDe!=null){releveDe=null;render()}else if(etiquetteDe!=null){etiquetteDe=null;render()}else files.length===1?nav('photo',{id:last,neuve:1}):render();
+ if(releveDe!=null){releveDe=null;toast('Relevé ajouté : saisissez l\'intitulé et la valeur');render()}else if(etiquetteDe!=null){etiquetteDe=null;toast('Étiquette enregistrée');render()}else files.length===1?nav('photo',{id:last,neuve:1}):render();
 }
 $('#fCam').onchange=e=>{ajoutPhotos([...e.target.files]);e.target.value=''};$('#fCam').addEventListener('cancel',()=>{corrigeDe=null;etiquetteDe=null;releveDe=null});
 $('#fGal').onchange=e=>{ajoutPhotos([...e.target.files]);e.target.value=''};
@@ -792,6 +780,17 @@ async function creerRapport(c,jours,format,ids,complet){
  return {file,periode,ps,nOui,nNon,rs};
 }
 
+async function terminerInterv(cid,auto){const y=await get('chantiers',cid);if(!y||y.termine)return;
+ const nk=(await by('photos','c',cid)).filter(x=>x.statut==='non').length;
+ if(nk&&!confirm(`Il reste ${nk} point(s) « pas fait » sur cette intervention.\n\nLa clore quand même ?`))return false;
+ y.termine={date:Date.now()};y.maj=Date.now();await put('chantiers',y);
+ if(auto){toast('Intervention terminée : bon signé envoyé au client et rangé pour la facturation',7000);return true}
+ const cf=await conf();toast('Intervention terminée',3000);render();
+ 
+ try{const f=await ficheClient(y);await put('docs',{id:uid(),chantierId:y.id,nom:f.name,blob:f,date:Date.now(),auto:1,bon:1,signe:!!(y.signe&&y.signe.sig)});window.planSync&&planSync();const k=y.signe||{};const cliM=[...new Set([k.mail,y.mail,...String(k.autres||'').split(/[,;\s]+/)].filter(x=>/@/.test(x||'')))].join(', ');if(!cliM){toast('Intervention terminée. Bon rangé dans Docs (pas d\'adresse client pour l\'envoi)',6000);return true}
+  await envoyer([f],`Bon d'intervention – ${y.nom}${y.ref?' – '+y.ref:''}${y.client?' – '+y.client:''} – ${dFr(Date.now())}`,`Bonjour,\n\nL'intervention « ${y.nom} »${y.ref?' (n° '+y.ref+')':''}${y.client?' chez '+y.client:''} est terminée le ${dFr(Date.now())} à ${hFr(Date.now())}${cf.tech?' par '+cf.tech:''}.\n\nNous vous prions de bien vouloir trouver ci-joint le bon d'intervention${k.sig?' signé par le client':' (non signé par le client)'}.${nk?'\n\nAttention : '+nk+' point(s) restent « pas fait ».':''}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,cliM,y.mailCc||'')}
+ catch(e){console.error(e);toast('Terminée, mais envoi au bureau impossible : '+e.message,6000)}
+ return true}
 async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf=await conf();
  const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});const PW=210,M=16,CW=PW-2*M;let y=M;
  const net=t=>String(t??'').replace(/[–—]/g,'-').replace(/[’‘]/g,"'").replace(/[“”«»]/g,'"').replace(/[^\x00-\xFF€]/g,'');
@@ -918,74 +917,6 @@ function analyseReleve(t){const T=t.replace(/\r/g,''),L=T.split('\n').map(l=>l.t
 async function lirePhoto(id,typ){const x=await get('photos',id);if(!x)throw new Error('photo introuvable');
  toast('Lecture de la photo… (la première fois : préparation, environ 15 Mo à télécharger avec du réseau)',20000);
  const t=await ocrTexte(x.blob);x.ocr=t;await put('photos',x);return typ==='plaque'?analysePlaque(t):analyseReleve(t)}
-/* ---------- Prendre le texte sur la photo : on touche le texte voulu et on le range dans le bon champ ---------- */
-async function ocrPhotoMots(blob){const bm=await createImageBitmap(blob);const k=Math.min(1,2400/Math.max(bm.width,bm.height));const cv=document.createElement('canvas');cv.width=Math.round(bm.width*k);cv.height=Math.round(bm.height*k);
- const g=cv.getContext('2d');g.filter='grayscale(1) contrast(1.35)';g.drawImage(bm,0,0,cv.width,cv.height);
- const w=await ocrWorker();await w.setParameters({tessedit_pageseg_mode:'11'});const r=await w.recognize(cv);await w.setParameters({tessedit_pageseg_mode:'3'});
- const W=cv.width,H=cv.height,lignes=[];
- for(const l of (r.data.lines||[])){const mots=(l.words||[]).map(m=>({t:(m.text||'').replace(/[|]/g,'I').trim(),x0:m.bbox.x0/W,y0:m.bbox.y0/H,x1:m.bbox.x1/W,y1:m.bbox.y1/H})).filter(m=>m.t&&/[A-Za-z0-9]/.test(m.t)&&(m.x1-m.x0)>0.004);if(mots.length)lignes.push(mots)}
- lignes.sort((a,b)=>a[0].y0-b[0].y0);return {bm,lignes}}
-async function ocrZone(bm,z){ // z en fractions de l'image d'origine
- const sx=z.x*bm.width,sy=z.y*bm.height,sw=Math.max(4,z.w*bm.width),sh=Math.max(4,z.h*bm.height);
- const k=Math.max(1,Math.min(4,Math.max(1000/sw,140/sh),3000/Math.max(sw,sh)));const pad=24;
- const cv=document.createElement('canvas');cv.width=Math.round(sw*k)+pad*2;cv.height=Math.round(sh*k)+pad*2;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
- g.filter='grayscale(1) contrast(1.5)';g.drawImage(bm,sx,sy,sw,sh,pad,pad,cv.width-pad*2,cv.height-pad*2);
- const w=await ocrWorker();await w.setParameters({tessedit_pageseg_mode:sw/sh>2.5?'7':'6'});const r=await w.recognize(cv);await w.setParameters({tessedit_pageseg_mode:'3'});
- return (r.data.text||'').replace(/[|]/g,'I').replace(/\s*\n\s*/g,' ').replace(/\s{2,}/g,' ').replace(/^[\s:;.,'"_\-–—]+|[\s:;,'"_\-–—]+$/g,'').trim()}
-const ETIQ_RE=/^(s\/?n|sn|serial|ser\.?|n°|no\.?|num(é|e)ro|number|type|mod(è|e)le|model|ref\.?|r(é|e)f(é|e)rence|p\/n|part|date|year|ann(é|e)e|puissance|power|de|s(é|e)rie|:)$/i;
-function lecteurTexte({photoId,titre,champs,valeurs,poser}){return new Promise(async fini=>{
- const x=await get('photos',photoId);if(!x){toast('Photo introuvable');return fini()}
- const v=document.createElement('div');v.id='lx';document.body.append(v);history.pushState({...cur,lx:1},'');
- v.innerHTML=`<div class="bar"><b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(titre||'Texte de la photo')}</b><button id="lxm" aria-label="Zoom moins">−</button><button id="lxp" aria-label="Zoom plus">+</button><button id="lxx" aria-label="Fermer">✕</button></div>
- <div class="zone" id="lxz"><div class="pg" id="lxg"><img id="lxi" alt="Photo"><div id="lxb"></div><div id="lxr" hidden></div></div></div>
- <div class="bas"><div id="lxs" class="lxs">Lecture du texte de la photo…</div>
-  <div class="row" style="gap:6px;margin:6px 0"><input id="lxt" placeholder="Texte choisi (modifiable)" autocomplete="off" autocapitalize="characters" spellcheck="false" class="grow" style="margin:0"><button type="button" id="lxe" aria-label="Effacer le texte">⌫</button><button type="button" id="lxc">✂ Encadrer</button></div>
-  <div class="lxch">${champs.map(([k,l])=>`<button type="button" data-ch="${k}"><span>→ ${esc(l)}</span><small data-vv="${k}"></small></button>`).join('')}</div></div>`;
- const img=v.querySelector('#lxi'),zone=v.querySelector('#lxz'),pg=v.querySelector('#lxg'),boxes=v.querySelector('#lxb'),rect=v.querySelector('#lxr'),st=v.querySelector('#lxs'),inp=v.querySelector('#lxt'),bc=v.querySelector('#lxc');
- const url=URL.createObjectURL(x.blob);img.src=url;let zoom=1,data=null,sel=[],cadre=false,occupe=false;
- const zoomA=(z,cx,cy)=>{const old=zoom;zoom=Math.max(1,Math.min(6,z));cx=cx??zone.clientWidth/2;cy=cy??zone.clientHeight/2;const px=(zone.scrollLeft+cx)/old,py=(zone.scrollTop+cy)/old;pg.style.width=(zoom*100)+'%';zone.scrollLeft=px*zoom-cx;zone.scrollTop=py*zoom-cy};
- v.querySelector('#lxp').onclick=()=>zoomA(zoom*1.6);v.querySelector('#lxm').onclick=()=>zoomA(zoom/1.6);
- let d0=0,z0=1;zone.addEventListener('touchstart',e=>{if(e.touches.length===2){d0=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);z0=zoom}},{passive:true});
- zone.addEventListener('touchmove',e=>{if(e.touches.length===2&&d0){e.preventDefault();const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY),b=zone.getBoundingClientRect();zoomA(z0*d/d0,(e.touches[0].clientX+e.touches[1].clientX)/2-b.left,(e.touches[0].clientY+e.touches[1].clientY)/2-b.top)}},{passive:false});
- zone.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0});
- const majVals=async()=>{const vals=await valeurs();v.querySelectorAll('[data-vv]').forEach(s=>{const t=vals[s.dataset.vv]||'';s.textContent=t?t:'vide'})};majVals();
- const tous=()=>data?data.lignes.flat():[];
- const texteSel=()=>{const o=tous();return sel.slice().sort((a,b)=>o.indexOf(a)-o.indexOf(b)).map(m=>m.t).join(' ')};
- const dessine=()=>{boxes.querySelectorAll('.mw').forEach(b=>b.classList.toggle('on',sel.includes(b._m)))};
- const choisis=(L,remplace)=>{if(remplace)sel=[];for(const m of L)if(!sel.includes(m))sel.push(m);inp.value=texteSel();dessine()};
- const statut=()=>{st.textContent=cadre?'Glissez le doigt pour entourer le texte voulu (ex. le numéro de série).':data&&tous().length?'Touchez un mot pour le prendre (plusieurs mots possibles). Appui long : toute la ligne. Mal lu ? « ✂ Encadrer » et entourez la zone.':'Aucun texte repéré automatiquement : utilisez « ✂ Encadrer » et entourez le texte voulu (zoomez si besoin).'};
- bc.onclick=()=>{cadre=!cadre;bc.classList.toggle('on',cadre);pg.classList.toggle('cadre',cadre);statut()};
- v.querySelector('#lxe').onclick=()=>{sel=[];inp.value='';dessine()};
- // Encadrer une zone au doigt
- let p0=null;const pos=e=>{const b=pg.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),y:Math.max(0,Math.min(1,(e.clientY-b.top)/b.height))}};
- pg.addEventListener('pointerdown',e=>{if(!cadre||!e.isPrimary)return;e.preventDefault();pg.setPointerCapture(e.pointerId);p0=pos(e);rect.hidden=false;Object.assign(rect.style,{left:p0.x*100+'%',top:p0.y*100+'%',width:0,height:0})});
- pg.addEventListener('pointermove',e=>{if(!p0)return;const p=pos(e);Object.assign(rect.style,{left:Math.min(p.x,p0.x)*100+'%',top:Math.min(p.y,p0.y)*100+'%',width:Math.abs(p.x-p0.x)*100+'%',height:Math.abs(p.y-p0.y)*100+'%'})});
- pg.addEventListener('pointerup',async e=>{if(!p0)return;const p=pos(e),z={x:Math.min(p.x,p0.x),y:Math.min(p.y,p0.y),w:Math.abs(p.x-p0.x),h:Math.abs(p.y-p0.y)};p0=null;
-  if(z.w<0.01||z.h<0.005){rect.hidden=true;return}
-  if(occupe){toast('Lecture en cours, un instant…');return}occupe=true;st.textContent='Lecture de la zone…';
-  try{const bm=data?data.bm:await createImageBitmap(x.blob);const t=await ocrZone(bm,z);sel=[];dessine();inp.value=t;
-   st.textContent=t?'Lu : vérifiez/corrigez ci-dessous puis touchez le champ où le mettre.':'Rien lu dans la zone : entourez un peu plus large, ou zoomez et recommencez.'}
-  catch(er){console.error(er);st.textContent='Lecture impossible : '+(navigator.onLine?er.message:'la première lecture demande du réseau')}
-  occupe=false;cadre=false;bc.classList.remove('on');pg.classList.remove('cadre');setTimeout(()=>{rect.hidden=true},1500)});
- // Ranger le texte dans le champ
- v.querySelectorAll('[data-ch]').forEach(b=>b.onclick=async()=>{const t=inp.value.trim();if(!t){toast('Touchez d\'abord le texte voulu sur la photo');return}
-  await poser(b.dataset.ch,t);toast(b.querySelector('span').textContent.replace('→ ','')+' : '+t,3500);sel=[];inp.value='';dessine();majVals()});
- const fermer=()=>{URL.revokeObjectURL(url);v.remove();removeEventListener('popstate',pop);fini()};const pop=()=>fermer();addEventListener('popstate',pop);
- v.querySelector('#lxx').onclick=()=>history.back();
- // Lecture de toute la photo : chaque mot devient touchable
- occupe=true;
- try{if(!OCRW)st.textContent='Préparation de la lecture (la première fois : environ 15 Mo à télécharger avec du réseau)…';
-  data=await ocrPhotoMots(x.blob);if(!v.isConnected)return;
-  data.lignes.forEach(L=>L.forEach(m=>{const b=document.createElement('div');b.className='mw';b._m=m;Object.assign(b.style,{left:m.x0*100+'%',top:m.y0*100+'%',width:(m.x1-m.x0)*100+'%',height:(m.y1-m.y0)*100+'%'});
-   let t=null,long=false;b.addEventListener('pointerdown',e=>{if(cadre)return;long=false;const sx=e.clientX,sy=e.clientY;b._mv=ev=>{if(Math.hypot(ev.clientX-sx,ev.clientY-sy)>12)clearTimeout(t)};b.addEventListener('pointermove',b._mv);
-    t=setTimeout(()=>{long=true;let L2=L.slice();const i=L2.findIndex(w=>/:$/.test(w.t));if(i>=0&&i<L2.length-1&&i<4)L2=L2.slice(i+1);else{while(L2.length>1&&ETIQ_RE.test(L2[0].t))L2.shift()}
-     if(L2[0])L2[0]={...L2[0]};choisis(L.filter(w=>L2.some(z=>z.x0===w.x0&&z.y0===w.y0)),true);if(navigator.vibrate)navigator.vibrate(30)},550)});
-   const fin=()=>{clearTimeout(t);b.removeEventListener('pointermove',b._mv)};b.addEventListener('pointerup',fin);b.addEventListener('pointercancel',fin);
-   b.addEventListener('contextmenu',e=>e.preventDefault());
-   b.addEventListener('click',e=>{if(cadre)return;e.stopPropagation();if(long){long=false;return}if(sel.includes(m))sel=sel.filter(z=>z!==m);else sel.push(m);inp.value=texteSel();dessine()});
-   boxes.append(b)}))}
- catch(er){console.error(er);if(v.isConnected)toast('Lecture automatique impossible : '+(navigator.onLine?er.message:'la première lecture demande du réseau')+'. « ✂ Encadrer » reste possible avec du réseau la première fois.',8000)}
- occupe=false;if(v.isConnected)statut()})}
 async function rapportClient(c,jours,format,ids,jpg,complet){
  try{const r=await creerRapport(c,jours,format,ids,complet);if(!r)return;const {file,periode,ps,nOui,nNon,rs}=r;const cf=await conf();
  const fl=[file];if(jpg)ps.forEach((x,k)=>fl.push(new File([x.blob],`Photo_${String(k+1).padStart(2,'0')}_${fname(x.cat)}.jpg`,{type:'image/jpeg'})));
@@ -1242,10 +1173,6 @@ async function mailTexte(r){const c=await get('chantiers',r.chantierId),cf=await
  await envoyer([new File([html],`CR_${dIso(r.date)}_${fname(r.titre)}.html`,{type:'text/html'})],titre,`Bonjour,\n\nNous vous prions de bien vouloir trouver ci-joint le compte rendu de la réunion « ${r.titre} » du ${dFr(r.date)} (chantier ${c.nom}).\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,c.mail||cf.mailRapport,c.mailCc)}
 
 /* ---------- Réglages ---------- */
-function apparence(){const d=document.documentElement;let t='',c='';try{t=localStorage.getItem('theme')||'';c=localStorage.getItem('couleur')||''}catch(e){}
- t?d.dataset.theme=t:delete d.dataset.theme;c?d.dataset.couleur=c:delete d.dataset.couleur;const m=document.querySelector('meta[name=theme-color]');if(m)m.content=c==='bleu'?'#1f5fa6':'#0b5d63';
- [['#apC',c],['#apT',t]].forEach(([q,v])=>document.querySelectorAll(q+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v)))}
-function brancheApparence(){[['#apC','couleur'],['#apT','theme']].forEach(([q,k])=>document.querySelectorAll(q+' button').forEach(b=>b.onclick=()=>{try{b.dataset.v?localStorage.setItem(k,b.dataset.v):localStorage.removeItem(k)}catch(e){toast('Réglage non mémorisé sur cet appareil')}apparence()}));apparence()}
 V.reglages=async()=>{
  head('Réglages',true);const cf=await conf();
  let use='';try{const e=await navigator.storage.estimate();use=`Espace utilisé : ${Math.round(e.usage/1e6)} Mo sur ${Math.round(e.quota/1e6)} Mo disponibles.`}catch(e){}
@@ -1259,13 +1186,11 @@ V.reglages=async()=>{
  <button type="button" class="b" id="sgx" style="margin-top:6px;min-height:38px">Effacer la signature</button>
  <button class="b p w" style="margin-top:16px">Enregistrer</button></form>
  <div class="card"><h2>Synchronisation OneDrive</h2><p class="mut" id="cpt"></p><div class="row"><button type="button" class="b p grow" id="cx">Se connecter</button><button type="button" class="b grow" id="sn">Synchroniser maintenant</button></div><p class="mut">Les chantiers, photos et réunions sont copiés dans le dossier OneDrive « ACTEIS Chantier » et retrouvés sur tous vos appareils connectés au même compte. Sans réseau, tout reste sur l'appareil et part au retour du réseau.</p></div>
- <div class="card"><h2>Apparence</h2><label>Couleur de l'appli</label><div class="seg" id="apC"><button type="button" data-v="">Vert ACTEIS</button><button type="button" data-v="bleu">Bleu ACTEIS</button></div>
- <label>Fond</label><div class="seg" id="apT"><button type="button" data-v="">Auto</button><button type="button" data-v="clair">Clair</button><button type="button" data-v="sombre">Sombre</button></div><p class="mut" style="margin:6px 0 0">« Auto » suit le réglage du téléphone ou du PC. Ce choix est propre à chaque appareil.</p></div>
  <div class="card"><h2>Stockage</h2><p class="mut">${use} ${pers?'Données protégées contre l\'effacement automatique.':'Installez l\'appli sur l\'écran d\'accueil pour protéger les données.'}</p><p class="mut">Pensez à transférer les chantiers terminés vers le PC, puis à les supprimer du téléphone.</p></div>
  <div class="card"><h2>Installer l'appli</h2><p class="mut"><b>Android</b> : Chrome → menu ⋮ → « Installer l'application ».<br><b>iPhone</b> : Safari → Partager → « Sur l'écran d'accueil ».<br><b>PC</b> : Edge ou Chrome → icône d'installation dans la barre d'adresse.</p><p class="mut">Version 1.0 · ACTEIS ENR</p></div>`;
  {const a=compte();$('#cpt').textContent=a?'Connecté : '+a.username+(etat.der?' · dernière synchro '+hFr(etat.der):''):'Non connecté.';$('#cx').textContent=a?'Se déconnecter':'Se connecter';
  $('#cx').onclick=()=>a?deconnexion():connexion();$('#sn').onclick=()=>synchro(true)}
- $('#sgx').onclick=()=>{$('#sgh2').innerHTML=''};brancheApparence();
+ $('#sgx').onclick=()=>{$('#sgh2').innerHTML=''};
  $('#f').onsubmit=async e=>{e.preventDefault();const sg=$('#sgh2');sg.querySelectorAll('script,style,meta,link,iframe,object').forEach(x=>x.remove());sg.querySelectorAll('*').forEach(x=>[...x.attributes].forEach(a=>{if(/^on/i.test(a.name))x.removeAttribute(a.name)}));
   const sigHtml=sg.textContent.trim()||sg.querySelector('img')?sg.innerHTML.trim():'';
   await put('reglages',{k:'conf',v:{...cf,tech:$('#te').value.trim(),mailRapport:$('#m1').value.trim(),mailPC:$('#m2').value.trim(),sigHtml,sigTxt:sigHtml?sg.innerText.trim():''}});toast('Réglages enregistrés');history.back()};
@@ -1386,7 +1311,10 @@ async function miroir(){const M=(await get('reglages','miroir'))?.v||{};const cf
    await g(PL(dir,'Photos',nm)+'/content',{method:'PUT',headers:{'Content-Type':'image/jpeg'},body:x.blob});e.ph[x.id]=sg;n++}
   for(const id of Object.keys(e.ph))if(!ps.find(x=>x.id===id)){try{await g(PL(dir,'Photos',e.ph[id].split('|')[0]),{method:'DELETE'})}catch(_){}delete e.ph[id]}
   for(const d of await by('docs','c',c.id)){const sg=d.nom+'|'+d.blob.size;if(e.doc[d.id]===sg)continue;
-   await g(PL(dir,'Documents',nomOD(d.nom.replace(/\.[^.]+$/,''))+(d.nom.match(/\.[^.]+$/)||[''])[0])+'/content',{method:'PUT',headers:{'Content-Type':d.blob.type||'application/octet-stream'},body:d.blob});e.doc[d.id]=sg;n++}
+   await g(PL(dir,'Documents',nomOD(d.nom.replace(/\.[^.]+$/,''))+(d.nom.match(/\.[^.]+$/)||[''])[0])+'/content',{method:'PUT',headers:{'Content-Type':d.blob.type||'application/octet-stream'},body:d.blob});
+   if(d.bon&&d.signe){const fis=[...new Set((String(c.ref||'').toUpperCase().match(/FI\s*\d{4}\s*-\s*\d{4}/g)||[]).map(x=>x.replace(/\s/g,'')))];
+    for(const fi of fis)await g('/me/drive/root:/'+[DOSSIER,'Bons signés',fi+'.pdf'].map(encodeURIComponent).join('/')+':/content',{method:'PUT',headers:{'Content-Type':'application/pdf'},body:d.blob})}
+   e.doc[d.id]=sg;n++}
   const fiche=ficheTexte(c,ps,rs,cf);const fs=fiche.length+':'+fiche.replace(/Mis à jour le.*$/,'').split('').reduce((a,ch)=>(a*31+ch.charCodeAt(0))|0,0);
   if(e.fiche!==fs){await g(PL(dir,'Fiche du dossier.txt')+'/content',{method:'PUT',headers:{'Content-Type':'text/plain;charset=utf-8'},body:new Blob(['\ufeff'+fiche],{type:'text/plain'})});e.fiche=fs;n++}
   await put('reglages',{k:'miroir',v:M})}
