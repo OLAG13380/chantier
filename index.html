@@ -185,6 +185,7 @@ async function brouillonOutlook(files,titre,texte,mail,cc,SIG){await msPret;cons
  let tk;try{tk=(await MS.acquireTokenSilent({scopes:MAIL_SCOPE,account:a})).accessToken}catch(e){throw new Error('consent')}
  const G=async(u,o={})=>{const r=await fetch(u.startsWith('http')?u:'https://graph.microsoft.com/v1.0'+u,{...o,headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json',...(o.headers||{})}});if(!r.ok)throw new Error('Outlook '+r.status);return r.status===204?null:r.json()};
  const adr=t=>String(t||'').split(/[,;]+/).map(x=>x.trim()).filter(x=>/@/.test(x)).map(x=>({emailAddress:{address:x}}));
+ if(!SIG){try{const h=await sigDepuisEnvoyes(G);if(h){const t=document.createElement('div');t.innerHTML=h;const cf0=await conf();await put('reglages',{k:'conf',v:{...cf0,sigHtml:h,sigTxt:t.innerText.trim(),sigAuto:1}});SIG={html:h,txt:t.innerText.trim()};texte=sansSignatureAppli(texte);toast('Signature Outlook reprise automatiquement (modifiable dans Réglages)',5000)}}catch(e){console.warn('signature',e)}}
  const petits=files.filter(f=>f.size<=3e6),gros=files.filter(f=>f.size>3e6);
  const att=[];for(const f of petits)att.push({'@odata.type':'#microsoft.graph.fileAttachment',name:f.name,contentType:f.type||'application/octet-stream',contentBytes:(await b64(f)).split(',')[1]});
  let corps={contentType:'Text',content:texte};
@@ -196,6 +197,22 @@ async function brouillonOutlook(files,titre,texte,mail,cc,SIG){await msPret;cons
  for(const f of gros){const up=await G(`/me/messages/${msg.id}/attachments/createUploadSession`,{method:'POST',body:JSON.stringify({AttachmentItem:{attachmentType:'file',name:f.name,size:f.size,contentType:f.type||'application/octet-stream'}})});
   const C=320*1024*10;for(let i=0;i<f.size;i+=C){const part=f.slice(i,Math.min(i+C,f.size));const r=await fetch(up.uploadUrl,{method:'PUT',headers:{'Content-Range':`bytes ${i}-${i+part.size-1}/${f.size}`},body:part});if(!r.ok)throw new Error('pièce jointe '+r.status)}}
  return msg.webLink}
+async function sigDepuisEnvoyes(G){
+ const d30=new Date(Date.now()-31*864e5).toISOString();let L=[],u=`/me/mailFolders/sentitems/messages?$top=50&$select=id,body,hasAttachments,sentDateTime&$filter=sentDateTime ge ${d30}&$orderby=sentDateTime desc`;
+ for(let k=0;k<6&&u;k++){const r=await G(u);L.push(...(r.value||[]));u=r['@odata.nextLink']||''}
+ let deSecours='';
+ for(const m of L){if(!m.body||m.body.contentType!=='html')continue;
+  const doc=new DOMParser().parseFromString(m.body.content,'text/html');
+  const el=doc.querySelector('#Signature,#signature,[id^="Signature"],#ms-outlook-mobile-signature,.elementToProof#Signature');
+  if(!el||!el.textContent.trim())continue;
+  el.querySelectorAll('script,style,meta,link,iframe,object').forEach(x=>x.remove());
+  el.querySelectorAll('*').forEach(x=>[...x.attributes].forEach(a=>{if(/^on/i.test(a.name))x.removeAttribute(a.name)}));
+  const cids=[...el.querySelectorAll('img')].filter(i=>/^cid:/i.test(i.getAttribute('src')||''));
+  if(cids.length){try{const at=await G(`/me/messages/${m.id}/attachments`);
+   for(const im of cids){const id=im.getAttribute('src').slice(4).toLowerCase();const a=(at.value||[]).find(x=>String(x.contentId||'').replace(/[<>]/g,'').toLowerCase()===id||String(x.name||'').toLowerCase()===id);
+    if(a&&a.contentBytes)im.setAttribute('src',`data:${a.contentType||'image/png'};base64,${a.contentBytes}`);else im.remove()}}catch(e){cids.forEach(i=>i.remove())}}
+  const h=el.innerHTML.trim();if(el.querySelector('img[src^="data:"]'))return h;if(!deSecours)deSecours=h}
+ return deSecours}
 const b64=blob=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(blob)});
 const unb64=async u=>(await fetch(u)).blob();
 const taille=n=>n<1e6?Math.max(1,Math.round(n/1e3))+' ko':(n/1e6).toFixed(1).replace('.',',')+' Mo';
@@ -1181,7 +1198,7 @@ V.reglages=async()=>{
  <label for="te">Nom du technicien (apparaît sur les rapports)</label><input id="te" value="${esc(cf.tech)}">
  <label for="m1">Adresse mail par défaut pour les rapports photos</label><input id="m1" type="email" value="${esc(cf.mailRapport)}">
  <label for="m2">Adresse mail du PC (transferts et réunions)</label><input id="m2" type="email" value="${esc(cf.mailPC)}" placeholder="ex. olivier@acteis-enr.fr">
- <label>Signature des mails</label><p class="mut" style="margin:2px 0 6px">Dans Outlook, écrivez un nouveau mail, sélectionnez votre signature, copiez-la (Ctrl+C) et collez-la ici (Ctrl+V). Elle sera ajoutée à tous les mails de l'appli.</p>
+ <label>Signature des mails</label><button type="button" class="b" id="sgOl" style="min-height:38px;margin:4px 0">↻ Reprendre ma signature Outlook</button><p class="mut" style="margin:2px 0 6px">Dans Outlook, écrivez un nouveau mail, sélectionnez votre signature, copiez-la (Ctrl+C) et collez-la ici (Ctrl+V). Elle sera ajoutée à tous les mails de l'appli.</p>
  <div id="sgh2" contenteditable="true" style="min-height:90px;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;color:#111;overflow:auto">${cf.sigHtml||''}</div>
  <button type="button" class="b" id="sgx" style="margin-top:6px;min-height:38px">Effacer la signature</button>
  <button class="b p w" style="margin-top:16px">Enregistrer</button></form>
@@ -1191,9 +1208,13 @@ V.reglages=async()=>{
  {const a=compte();$('#cpt').textContent=a?'Connecté : '+a.username+(etat.der?' · dernière synchro '+hFr(etat.der):''):'Non connecté.';$('#cx').textContent=a?'Se déconnecter':'Se connecter';
  $('#cx').onclick=()=>a?deconnexion():connexion();$('#sn').onclick=()=>synchro(true)}
  $('#sgx').onclick=()=>{$('#sgh2').innerHTML=''};
+ $('#sgOl').onclick=async()=>{try{await msPret;if(!compte())throw new Error('non connecté');const tk=(await MS.acquireTokenSilent({scopes:MAIL_SCOPE,account:compte()})).accessToken;
+  const G=async u=>{const r=await fetch(u.startsWith('http')?u:'https://graph.microsoft.com/v1.0'+u,{headers:{Authorization:'Bearer '+tk}});if(!r.ok)throw new Error('Outlook '+r.status);return r.json()};
+  const h=await sigDepuisEnvoyes(G);if(!h)return toast('Aucune signature trouvée dans vos derniers mails envoyés',6000);$('#sgh2').innerHTML=h;toast('Signature Outlook reprise : cliquez sur Enregistrer',5000)}
+  catch(e){toast('Impossible de lire Outlook : connectez-vous et autorisez l\'appli ('+e.message+')',7000)}};
  $('#f').onsubmit=async e=>{e.preventDefault();const sg=$('#sgh2');sg.querySelectorAll('script,style,meta,link,iframe,object').forEach(x=>x.remove());sg.querySelectorAll('*').forEach(x=>[...x.attributes].forEach(a=>{if(/^on/i.test(a.name))x.removeAttribute(a.name)}));
   const sigHtml=sg.textContent.trim()||sg.querySelector('img')?sg.innerHTML.trim():'';
-  await put('reglages',{k:'conf',v:{...cf,tech:$('#te').value.trim(),mailRapport:$('#m1').value.trim(),mailPC:$('#m2').value.trim(),sigHtml,sigTxt:sigHtml?sg.innerText.trim():''}});toast('Réglages enregistrés');history.back()};
+  await put('reglages',{k:'conf',v:{...cf,sigAuto:0,tech:$('#te').value.trim(),mailRapport:$('#m1').value.trim(),mailPC:$('#m2').value.trim(),sigHtml,sigTxt:sigHtml?sg.innerText.trim():''}});toast('Réglages enregistrés');history.back()};
 };
 
 
