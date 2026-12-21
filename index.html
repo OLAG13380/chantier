@@ -1187,21 +1187,27 @@ V.outlook=async p=>{
  if(!compte()){app.innerHTML='<div class="card"><p>Connectez-vous d\'abord avec votre compte ACTEIS (bouton « OneDrive » en haut), puis revenez ici.</p><button class="b p w" id="cx">Se connecter</button></div>';$('#cx').onclick=connexion;return}
  app.innerHTML='<div class="card"><p class="mut">Lecture de l\'agenda Outlook…</p></div>';
  let tk;try{tk=await jetonCal()}catch(e){app.innerHTML='<div class="card"><p>Il faut autoriser une fois l\'appli à lire votre agenda Outlook.</p><button class="b p w" id="ok">Autoriser la lecture de l\'agenda</button></div>';$('#ok').onclick=()=>MS.acquireTokenRedirect({scopes:CAL_SCOPE,account:compte()});return}
- const av=+(p.av||7),ap=+(p.ap||45);const d0=new Date(Date.now()-av*864e5),d1=new Date(Date.now()+ap*864e5);
+ const av=+(p.av||0),ap=+(p.ap||45);const t0=new Date();t0.setHours(0,0,0,0);const d0=new Date(+t0-av*864e5),d1=new Date(+t0+(ap+1)*864e5);
  let ev=[];try{let u=`https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=${d0.toISOString()}&endDateTime=${d1.toISOString()}&$select=id,subject,start,end,location,bodyPreview,isAllDay&$orderby=start/dateTime&$top=200`;
   while(u){const r=await fetch(u,{headers:{Authorization:'Bearer '+tk,Prefer:'outlook.timezone="Europe/Paris"'}});if(!r.ok)throw new Error('Outlook '+r.status);const j=await r.json();ev.push(...j.value);u=j['@odata.nextLink']}}
  catch(e){app.innerHTML=`<div class="card"><p>Lecture de l'agenda impossible : ${esc(e.message)}</p></div>`;return}
  const cs=await all('chantiers');const parOlk=Object.fromEntries(cs.flatMap(c=>[c.outlookId,...(c.outlookIds||[])].filter(Boolean).map(o=>[o,c])));
- const dt=e=>new Date(e.start.dateTime);
+ const dt=e=>new Date(String(e.start.dateTime).replace(/(\.\d{3})\d+/,'$1'));const jKey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
  app.innerHTML=`<div class="card"><p class="mut" style="margin:0">Rendez-vous du ${dFr(d0)} au ${dFr(d1)}. Le n° d'intervention est repéré tout seul dans l'objet ou le texte du rendez-vous ; vérifiez-le ou corrigez-le avant de créer le dossier.</p>
-  <div class="row" style="margin-top:8px"><button class="b" id="plus" style="min-height:40px">Voir plus loin (+60 jours)</button></div></div>
-  ${ev.map((e,i)=>{const deja=parOlk[e.id];const n=deja?.ref||numInterv(e.subject+' '+e.bodyPreview);return `<div class="card" style="padding:10px">
+  <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="b" id="moins" style="min-height:40px">${av?'Revenir à aujourd\'hui':'Voir les 7 jours d\'avant'}</button><button class="b" id="plus" style="min-height:40px">Voir plus loin (+60 jours)</button></div>
+  <input id="olkq" placeholder="🔎 Rechercher : nom, site, n° FI…" style="margin-top:8px">
+  <div id="olkj" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${[...new Set(ev.map(e=>jKey(dt(e))))].map(k=>{const n=ev.filter(e=>jKey(dt(e))===k).length;const d=new Date(k+'T12:00');return `<button class="b" data-j="${k}" style="min-height:34px;padding:4px 10px;font-size:14px">${esc(d.toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'}))} (${n})</button>`}).join('')}</div></div>
+  ${ev.map((e,i)=>{const k=jKey(dt(e)),nv=i===0||jKey(dt(ev[i-1]))!==k;const deja=parOlk[e.id];const n=deja?.ref||numInterv(e.subject+' '+e.bodyPreview);return `${nv?`<h3 id="j-${k}" class="olkd" style="margin:14px 4px 6px;scroll-margin-top:70px">${esc(jourFr(dt(e)))}</h3>`:''}<div class="card olkc" data-k="${k}" data-s="${esc(((e.subject||'')+' '+(e.location?.displayName||'')+' '+(e.bodyPreview||'')).toLowerCase())}" style="padding:10px">
    <b>${esc(e.subject||'(sans objet)')}</b><div class="mut">${esc(jourFr(dt(e)))}${e.isAllDay?'':' · '+hFr(dt(e))}${e.location?.displayName?' · '+esc(e.location.displayName):''}</div>
    ${e.bodyPreview?`<div class="mut" style="font-size:13px;margin-top:4px;max-height:3.6em;overflow:hidden">${esc(e.bodyPreview)}</div>`:''}
    <label for="n${i}">N° d'intervention</label><input id="n${i}" value="${esc(n)}" placeholder="non trouvé – à saisir">
    <label for="t${i}">Ranger dans</label><select id="t${i}"><option value="">Nouveau dossier</option>${cs.map(c=>`<option value="${esc(c.id)}" ${deja&&deja.id===c.id?'selected':''}>${esc(c.nom)}</option>`).join('')}</select>
    <button class="b ${deja?'':'p'} w" data-i="${i}" style="margin-top:8px">${deja?'Mettre à jour le dossier':'Créer le dossier'}</button></div>`}).join('')||'<div class="card"><p>Aucun rendez-vous sur cette période.</p></div>'}`;
  $('#plus').onclick=()=>nav('outlook',{av,ap:ap+60},true);
+ $('#moins').onclick=()=>nav('outlook',{av:av?0:7,ap},true);
+ app.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{$('#olkq').value='';filtreOlk('');document.getElementById('j-'+b.dataset.j)?.scrollIntoView({behavior:'smooth'})});
+ const filtreOlk=q=>{q=q.trim().toLowerCase();const vis=new Set();app.querySelectorAll('.olkc').forEach(c=>{const ok=!q||c.dataset.s.includes(q);c.style.display=ok?'':'none';if(ok)vis.add(c.dataset.k)});app.querySelectorAll('.olkd').forEach(h=>h.style.display=vis.has(h.id.slice(2))?'':'none')};
+ $('#olkq').oninput=e=>filtreOlk(e.target.value);
  app.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.i,e=ev[i];const num=$('#n'+i).value.trim(),cible=$('#t'+i).value;
   const lieu=e.location?.displayName||'';
   if(cible){const c=await get('chantiers',cible);c.ref=num||c.ref;c.outlookId=e.id;c.dateInterv=+dt(e);if(!c.adresse&&lieu)c.adresse=lieu;c.maj=Date.now();await put('chantiers',c);toast('N° '+(num||'—')+' ajouté à « '+c.nom+' »');nav('chantier',{id:c.id,tab:'photos'})}
