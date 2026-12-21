@@ -133,7 +133,7 @@ const del=async(n,k)=>rq((await st(n,'readwrite')).delete(k));
 async function suppr(n,id,cid){await del(n,id);await rq((await st('tomb','readwrite')).put({id:n+':'+id,type:n,rid:id,cid,t:Date.now()}));window.planSync&&planSync()}
 const all=async n=>rq((await st(n)).getAll());
 const by=async(n,i,v)=>rq((await st(n)).index(i).getAll(v));
-async function conf(){const r=await get('reglages','conf');return Object.assign({tech:'',mailRapport:'',mailPC:''},r&&r.v)}
+async function conf(){const r=await get('reglages','conf');return Object.assign({tech:'',mailRapport:'',mailPC:'',mailBureau:'acteis@acteis-enr.fr'},r&&r.v)}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 /* ---------- Navigation ---------- */
@@ -452,7 +452,7 @@ V.chantier=async p=>{
   $('#kenv').onclick=async()=>{try{const y=await sauve();const DM=dests(y);if(!DM.length)return toast('Cochez au moins un destinataire avec une adresse mail');if(!y.signe.sig&&!confirm('Le client n\'a pas signé. Envoyer quand même ?'))return;
    const f=await ficheClient(y);await put('docs',{id:uid(),chantierId:y.id,nom:f.name,blob:f,date:Date.now(),auto:1,bon:1,signe:!!(y.signe&&y.signe.sig)});window.planSync&&planSync();const cf=await conf();const kk=y.signe;
    const qui=[kk.civ,kk.prenom,kk.nom].filter(Boolean).join(' ');const PR=(kk.dest||[]).includes('present')&&DM.length===1?kk:{};
-   await envoyer([f],`${titreRap(y).replace('Rapport','Bon')} – ${y.nom}${y.client?' – '+y.client:''} – ${dFr(kk.date||Date.now())}`,`Bonjour ${salut(PR)},\n\nNous vous prions de bien vouloir trouver ci-joint le bon d'intervention « ${y.nom} »${y.ref?' (n° '+y.ref+')':''} du ${dFr(kk.date||Date.now())}${kk.sig?', signé':''}.\n\nNous vous prions d'agréer, ${appel(PR)}, l'expression de nos salutations distinguées.\n\n${signature(cf)}`,DM.join(', '),y.mailCc);toast('Rapport rangé dans Documents : il part dans le dossier OneDrive à la prochaine synchro',6000);
+   await envoyer([f],`${titreRap(y).replace('Rapport','Bon')} – ${y.nom}${y.client?' – '+y.client:''} – ${dFr(kk.date||Date.now())}`,`Bonjour ${salut(PR)},\n\nNous vous prions de bien vouloir trouver ci-joint le bon d'intervention « ${y.nom} »${y.ref?' (n° '+y.ref+')':''} du ${dFr(kk.date||Date.now())}${kk.sig?', signé':''}.\n\nNous vous prions d'agréer, ${appel(PR)}, l'expression de nos salutations distinguées.\n\n${signature(cf)}`,DM.join(', '),[y.mailCc,cf.mailBureau].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', '));toast('Rapport rangé dans Documents : il part dans le dossier OneDrive à la prochaine synchro',6000);
    if(kk.sig&&!y.termine)await terminerInterv(y.id,true);render()}
    catch(e){console.error(e);toast('Envoi impossible : '+e.message,6000)}};
  }else if(tab==='reste'){
@@ -818,11 +818,11 @@ async function terminerInterv(cid,auto){const y=await get('chantiers',cid);if(!y
  const nk=(await by('photos','c',cid)).filter(x=>x.statut==='non').length;
  if(nk&&!confirm(`Il reste ${nk} point(s) « pas fait » sur cette intervention.\n\nLa clore quand même ?`))return false;
  y.termine={date:Date.now()};y.maj=Date.now();await put('chantiers',y);
- if(auto){toast('Intervention terminée : bon signé envoyé au client et rangé pour la facturation',7000);return true}
+ if(auto){toast('Intervention terminée : bon signé envoyé au client, copie au bureau',7000);return true}
  const cf=await conf();toast('Intervention terminée',3000);render();
  
  try{const f=await ficheClient(y);await put('docs',{id:uid(),chantierId:y.id,nom:f.name,blob:f,date:Date.now(),auto:1,bon:1,signe:!!(y.signe&&y.signe.sig)});window.planSync&&planSync();const k=y.signe||{};const cliM=[...new Set([k.mail,y.mail,...String(k.autres||'').split(/[,;\s]+/)].filter(x=>/@/.test(x||'')))].join(', ');if(!cliM){toast('Intervention terminée. Bon rangé dans Docs (pas d\'adresse client pour l\'envoi)',6000);return true}
-  await envoyer([f],`Bon d'intervention – ${y.nom}${y.ref?' – '+y.ref:''}${y.client?' – '+y.client:''} – ${dFr(Date.now())}`,`Bonjour,\n\nL'intervention « ${y.nom} »${y.ref?' (n° '+y.ref+')':''}${y.client?' chez '+y.client:''} est terminée le ${dFr(Date.now())} à ${hFr(Date.now())}${cf.tech?' par '+cf.tech:''}.\n\nNous vous prions de bien vouloir trouver ci-joint le bon d'intervention${k.sig?' signé par le client':' (non signé par le client)'}.${nk?'\n\nAttention : '+nk+' point(s) restent « pas fait ».':''}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,cliM,y.mailCc||'')}
+  await envoyer([f],`Bon d'intervention – ${y.nom}${y.ref?' – '+y.ref:''}${y.client?' – '+y.client:''} – ${dFr(Date.now())}`,`Bonjour,\n\nL'intervention « ${y.nom} »${y.ref?' (n° '+y.ref+')':''}${y.client?' chez '+y.client:''} est terminée le ${dFr(Date.now())} à ${hFr(Date.now())}${cf.tech?' par '+cf.tech:''}.\n\nNous vous prions de bien vouloir trouver ci-joint le bon d'intervention${k.sig?' signé par le client':' (non signé par le client)'}.${nk?'\n\nAttention : '+nk+' point(s) restent « pas fait ».':''}\n\nCordialement,\n${cf.tech||''}\nACTEIS ENR`,cliM,[y.mailCc,cf.mailBureau].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', '))}
  catch(e){console.error(e);toast('Terminée, mais envoi au bureau impossible : '+e.message,6000)}
  return true}
 async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf=await conf();
@@ -1215,6 +1215,7 @@ V.reglages=async()=>{
  <label for="te">Nom du technicien (apparaît sur les rapports)</label><input id="te" value="${esc(cf.tech)}">
  <label for="m1">Adresse mail par défaut pour les rapports photos</label><input id="m1" type="email" value="${esc(cf.mailRapport)}">
  <label for="m2">Adresse mail du PC (transferts et réunions)</label><input id="m2" type="email" value="${esc(cf.mailPC)}" placeholder="ex. olivier@acteis-enr.fr">
+ <label for="m3">Adresse du bureau (en copie des bons d'intervention envoyés au client)</label><input id="m3" type="email" value="${esc(cf.mailBureau)}" placeholder="ex. acteis@acteis-enr.fr">
  <label>Signature des mails</label><button type="button" class="b" id="sgOl" style="min-height:38px;margin:4px 0">↻ Reprendre ma signature Outlook</button><p class="mut" style="margin:2px 0 6px">Dans Outlook, écrivez un nouveau mail, sélectionnez votre signature, copiez-la (Ctrl+C) et collez-la ici (Ctrl+V). Elle sera ajoutée à tous les mails de l'appli.</p>
  <div id="sgh2" contenteditable="true" style="min-height:90px;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;color:#111;overflow:auto">${cf.sigHtml||''}</div>
  <button type="button" class="b" id="sgx" style="margin-top:6px;min-height:38px">Effacer la signature</button>
@@ -1231,7 +1232,7 @@ V.reglages=async()=>{
   catch(e){toast('Impossible de lire Outlook : connectez-vous et autorisez l\'appli ('+e.message+')',7000)}};
  $('#f').onsubmit=async e=>{e.preventDefault();const sg=$('#sgh2');sg.querySelectorAll('script,style,meta,link,iframe,object').forEach(x=>x.remove());sg.querySelectorAll('*').forEach(x=>[...x.attributes].forEach(a=>{if(/^on/i.test(a.name))x.removeAttribute(a.name)}));
   const sigHtml=sg.textContent.trim()||sg.querySelector('img')?sg.innerHTML.trim():'';
-  await put('reglages',{k:'conf',v:{...cf,sigAuto:0,tech:$('#te').value.trim(),mailRapport:$('#m1').value.trim(),mailPC:$('#m2').value.trim(),sigHtml,sigTxt:sigHtml?sg.innerText.trim():''}});toast('Réglages enregistrés');history.back()};
+  await put('reglages',{k:'conf',v:{...cf,sigAuto:0,tech:$('#te').value.trim(),mailRapport:$('#m1').value.trim(),mailPC:$('#m2').value.trim(),mailBureau:$('#m3').value.trim(),sigHtml,sigTxt:sigHtml?sg.innerText.trim():''}});toast('Réglages enregistrés');history.back()};
 };
 
 
