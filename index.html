@@ -138,6 +138,10 @@ const ZONES={1:'Zone 1 (0 à 50 km)',2:'Zone 2 (50 à 150 km)',3:'Zone 3 (150 à
 const zoneTxt=c=>ZONES[c.zone]||'';
 const zoneSel=(id,v)=>`<label for="${id}">Zone de déplacement</label><select id="${id}"><option value="">Non précisée</option>${Object.entries(ZONES).map(([k,l])=>`<option value="${k}" ${String(v||'')===k?'selected':''}>${l}</option>`).join('')}</select>`;
 const numI=c=>[c.dep,c.ref].filter(Boolean).join(' / ');
+// Mentions « devis suit » du bon : c.suit = {regule:date, devis:date}. Ajoutée après la signature, une mention est datée et placée sous la signature
+const SUIT={regule:'Devis de régularisation suit.',devis:"Devis pour la remise à niveau de l'équipement suit."};
+const signeLe=c=>c.signe&&c.signe.sig?c.signe.date||0:0;
+const suitL=(c,apres)=>Object.keys(SUIT).filter(k=>c.suit&&c.suit[k]&&(!!signeLe(c)&&c.suit[k]>signeLe(c))===!!apres);
 const refApres=c=>c.ref?c.ref+(c.dep&&c.refLe&&c.signe&&c.signe.sig&&c.refLe>c.signe.date?' (ajouté le '+dFr(c.refLe)+')':''):'';
 const majRef=(c,ref)=>{ref=String(ref||'').trim();if(ref!==(c.ref||'')){c.ref=ref;c.refLe=ref?Date.now():0}return c};
 const MAIL_DEVIS='acteis@acteis-enr.fr';
@@ -180,12 +184,23 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 
 /* ---------- Navigation ---------- */
 let cur={v:'home',p:{}};
-function nav(v,p={},replace){cur={v,p};history[replace?'replaceState':'pushState']({v,p},'');render()}
+// Position dans la page : même écran redessiné (enregistrer, valider…) ou retour en arrière = on reste où on était ; nouvel écran = en haut
+try{history.scrollRestoration='manual'}catch(e){}
+const POS=new Map(),cleE=(c=cur)=>c.v+'|'+JSON.stringify(c.p||{});let ecranVu=null,maintien=0,viseY=null;
+function garderY(y){clearInterval(maintien);viseY=y;scrollTo(0,y);if(y<=0){viseY=null;return}
+ // Les photos se chargent après coup : on recale un court instant, sauf si l'utilisateur fait défiler ou touche l'écran
+ const fin=Date.now()+1500,stop=()=>{clearInterval(maintien);viseY=null;['touchstart','pointerdown','wheel','keydown'].forEach(t=>removeEventListener(t,stop,true))};
+ ['touchstart','pointerdown','wheel','keydown'].forEach(t=>addEventListener(t,stop,{capture:true,passive:true}));
+ let h=document.documentElement.scrollHeight,vu=scrollY;
+ maintien=setInterval(()=>{const h2=document.documentElement.scrollHeight;if(h2===h&&Math.abs(scrollY-vu)>2)return stop();if(h2!==h||Math.abs(scrollY-y)>2){h=h2;scrollTo(0,y)}vu=scrollY;if(Date.now()>fin)stop()},60)}
+function nav(v,p={},replace){POS.set(cleE(),scrollY);if(cleE({v,p})!==cleE())POS.delete(cleE({v,p}));cur={v,p};history[replace?'replaceState':'pushState']({v,p},'');render()}
 addEventListener('popstate',e=>{if(document.getElementById('vw')||document.getElementById('lx'))return;if(REC.mr&&REC.mr.state!=='inactive'){history.pushState(cur,'');toast('Arrêtez d\'abord l\'enregistrement');return}cur=e.state||{v:'home',p:{}};render()});
 $('#back').onclick=()=>history.back();
 $('#set').onclick=()=>nav('reglages');
 function head(t,back){$('#ttl').textContent=t;$('#back').hidden=!back}
-async function render(){const f=V[cur.v]||V.home;scrollTo(0,0);try{await f(cur.p)}catch(e){app.innerHTML='<div class="card">Erreur : '+esc(e.message)+'</div>';console.error(e)}}
+async function render(){const f=V[cur.v]||V.home,k=cleE(),meme=k===ecranVu,y=meme?(viseY??scrollY):POS.get(k)||0;ecranVu=k;clearInterval(maintien);viseY=null;if(!meme)scrollTo(0,0);
+ try{await f(cur.p)}catch(e){app.innerHTML='<div class="card">Erreur : '+esc(e.message)+'</div>';console.error(e)}
+ if(cleE()===k&&y>0)garderY(y)}
 
 /* ---------- Partage / envoi ---------- */
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
@@ -505,7 +520,7 @@ V.chantier=async p=>{
   app.querySelectorAll('[data-v] [data-vk]').forEach(e=>e.onchange=async()=>{const i=+e.closest('[data-m]').dataset.m,j=+e.closest('[data-v]').dataset.v;await maj(L=>{L[i].visites[j][e.dataset.vk]=e.value.trim()})});
   app.querySelectorAll('[data-vadd]').forEach(b=>b.onclick=async()=>{await maj(L=>{const m=L[+b.dataset.vadd];(m.visites=m.visites||[]).push(visite1())});const y=scrollY;await render();scrollTo(0,y)});
   app.querySelectorAll('[data-vs]').forEach(b=>b.onclick=async()=>{const i=+b.closest('[data-m]').dataset.m;if(!confirm('Supprimer cette date et ses commentaires ?'))return;await maj(L=>L[i].visites.splice(+b.dataset.vs,1));const y=scrollY;await render();scrollTo(0,y)});
-  $('#madd').onclick=async()=>{await maj(L=>L.push({id:uid(),repere:'Machine '+(L.length+1),visites:[visite1()]}));render();setTimeout(()=>{const z=app.querySelectorAll('[data-m]');z[z.length-1]?.scrollIntoView({behavior:'smooth'})},100)};
+  $('#madd').onclick=async()=>{await maj(L=>L.push({id:uid(),repere:'Machine '+(L.length+1),visites:[visite1()]}));render();setTimeout(()=>{clearInterval(maintien);viseY=null;const z=app.querySelectorAll('[data-m]');z[z.length-1]?.scrollIntoView({behavior:'smooth'})},100)};
   for(const m of ms)if(m.photoId){const im=app.querySelector(`img[data-et="${CSS.escape(m.photoId)}"]`);get('photos',m.photoId).then(x=>{if(x&&im){im.src=URL.createObjectURL(x.thumb||x.blob);im.onclick=()=>visionneuse([x],0)}else if(im)im.remove()})}
   app.querySelectorAll('[data-etq]').forEach(b=>b.onclick=()=>{photoChantier=c.id;etiquetteDe=+b.dataset.etq;$('#fCam').click()});
 
@@ -543,6 +558,8 @@ V.chantier=async p=>{
   <h3 style="margin:14px 0 2px">Signataire</h3>
   <label for="ksc">Civilité</label><input id="ksc" list="kcs" value="${esc(k.sCiv??k.civ??'')}" placeholder="M., Mme, Dr…" autocomplete="off">
   <div class="row" style="gap:8px"><div class="grow"><label for="ksn">Nom</label><input id="ksn" value="${esc(k.sNom??k.nom??'')}"></div><div class="grow"><label for="ksp">Prénom</label><input id="ksp" value="${esc(k.sPre??k.prenom??'')}"></div></div>
+  <h3 style="margin:18px 0 2px">Suites à donner</h3><p class="mut" style="margin:0 0 4px">Écrit sur le bon, au-dessus de la signature. Se coche tout seul quand la demande de devis est préparée.</p>
+  ${Object.entries(SUIT).map(([z,t])=>`<div class="chk"><input type="checkbox" class="ksui" style="flex:none" value="${z}" id="ks_${z}" ${c.suit&&c.suit[z]?'checked':''}><label for="ks_${z}" style="margin:0;color:inherit">${esc(t)}${suitL(c,true).includes(z)?` <span class="mut">(ajouté le ${dFr(c.suit[z])}, sous la signature)</span>`:''}</label></div>`).join('')}
   <label for="kco">Commentaires du client</label><textarea id="kco" rows="4" placeholder="Remarques, réserves, demandes…">${esc(k.com||'')}</textarea>
   <label>Signature du client</label>
   <div style="position:relative;border:2px dashed var(--line);border-radius:10px;background:#fff;touch-action:none"><canvas id="sg" style="width:100%;height:190px;display:block;touch-action:none"></canvas>
@@ -585,6 +602,9 @@ V.chantier=async p=>{
   $('#klt').onchange=async()=>{const on=$('#klt').checked;const y=await get('chantiers',c.id);y.litige=on;await put('chantiers',y);c.litige=on;$('#kdT').textContent=on?'Destinataires du mail sans rapport':'Destinataires du rapport';$('#kml').hidden=!on;$('#kenv').hidden=on;toast(on?'Litige : plus aucun rapport ne part au client pour cette intervention':'Envois au client rétablis',4000)};
   $('#kml').onclick=async()=>{try{const y=await sauve(),A=dests(y);if(!A.length)return toast('Cochez au moins un destinataire avec une adresse mail',5000);await mailLitige(y,A)}catch(e){console.error(e);toast('Mail impossible : '+e.message,6000)}};
   $('#kac').onclick=async()=>{try{const y=await sauve();if(!y.signe.sig&&!confirm('Le client n\'a pas signé. Envoyer quand même à ACTEIS ?'))return;await envoiActeis(y.id);if(y.litige&&y.signe.sig&&!y.termine)await terminerInterv(y.id,true);render()}catch(e){console.error(e);toast('Envoi impossible : '+e.message,6000)}};
+  app.querySelectorAll('.ksui').forEach(e=>e.onchange=async()=>{const y=await get('chantiers',c.id),z=e.value;
+   if(!e.checked&&suitL(y,false).includes(z)&&signeLe(y)){e.checked=true;return toast('Le client a signé avec cette mention. Pour la retirer, il faut effacer la signature, enregistrer et refaire signer.',7000)}
+   y.suit={...(y.suit||{}),[z]:e.checked?Date.now():0};await put('chantiers',y);c.suit=y.suit;if(e.checked&&signeLe(y))toast('Bon déjà signé : la mention sera datée, sous la signature',5000)});
   $('#ksv').onclick=async()=>{await sauve();toast('Enregistré');render()};
   $('#kpv').onclick=async()=>{const w=window.open('','_blank');try{const y=await sauve();const f=await ficheClient(y);const u=URL.createObjectURL(f);if(w)w.location=u;else{const a=document.createElement('a');a.href=u;a.target='_blank';a.click()}}catch(e){if(w)w.close();console.error(e);toast('Aperçu impossible : '+e.message,6000)}};
   $('#kenv').onclick=async()=>{try{const y=await sauve();if(y.litige)return $('#kac').click();const DM=dests(y);if(!DM.length)return toast('Cochez au moins un destinataire avec une adresse mail');if(!y.signe.sig&&!confirm('Le client n\'a pas signé. Envoyer quand même ?'))return;
@@ -661,11 +681,12 @@ V.chantier=async p=>{
   <button type="button" class="b w" id="selB" style="margin-top:10px">📷 Choisir les photos du rapport</button><div id="selP"></div>
   <div class="row" style="margin-top:10px"><button class="b p grow" id="xw">Rapport Word</button><button class="b p grow" id="xx">Rapport Excel</button><button class="b p grow" id="xp">Rapport PDF</button></div>
   <button class="b w" id="xc" style="margin-top:8px">📘 Dossier complet PDF (tous les jours : photos, commentaires, à faire, machines, relevés, client, signature)</button><div></div>`:'<p class="mut">Aucune photo pour l\'instant.</p>'}</div>
-  <div class="card"><h2>Demande de devis de régularisation</h2>
-  <p class="mut">Envoie un mail à ${esc(MAIL_DEVIS)} avec les informations du dossier.</p>
-  <label for="dvT">Ce qu'il faut chiffrer (facultatif)</label><textarea id="dvT" rows="3" placeholder="Ex. 2 batteries remplacées, 3 h de main-d'œuvre en plus…"></textarea>
-  <div class="chk"><input type="checkbox" id="dvP" ${js.length?'':'disabled'}><label for="dvP" style="margin:0;color:inherit">Joindre le rapport PDF des jours cochés</label></div>
-  <button class="b p w" id="dvB">📩 Demander un devis de régularisation</button></div>
+  <div class="card"><h2>1. Demande de devis de régularisation suite à intervention</h2>
+  <p class="mut">Pour les travaux déjà faits : même Excel et mêmes rubriques que la demande de devis, joint au mail.</p>
+  <button class="b p w" id="rgX">📋 ${c.regule?'Reprendre':'Préparer'} la demande de régularisation</button>${c.regule&&c.regule.le?`<p class="mut" style="margin:6px 0 0">Préparée le ${dFr(c.regule.le)}.</p>`:''}</div>
+  <div class="card"><h2>2. Demande de devis suite à intervention</h2>
+  <p class="mut">Pour la prochaine intervention : pièces et travaux à prévoir, même Excel et mêmes rubriques.</p>
+  <button class="b p w" id="dvX">📋 ${c.devis?'Reprendre':'Préparer'} la demande de devis</button>${c.devis&&c.devis.le?`<p class="mut" style="margin:6px 0 0">Préparée le ${dFr(c.devis.le)}.</p>`:''}</div>
   <div class="card"><h2>Rapport photos par mail</h2>
   <p class="mut">Un rapport (fichier qui s'ouvre sur tout PC ou téléphone) avec chaque photo, sa catégorie, la date et le commentaire. Seules les photos cochées pour le rapport y figurent.</p>
   <div class="chk"><input type="checkbox" id="aj"><label for="aj" style="margin:0;color:inherit">Seulement les photos d'aujourd'hui (${auj})</label></div>
@@ -690,15 +711,8 @@ V.chantier=async p=>{
    app.querySelectorAll('.jx').forEach(e=>e.addEventListener('change',()=>{if($('#selP').innerHTML)selAff()}));
    $('#xw').onclick=()=>rapportClient(c,jx(),'word');$('#xx').onclick=()=>rapportClient(c,jx(),'excel');$('#xp').onclick=()=>rapportClient(c,jx(),'pdf');$('#xc').onclick=()=>rapportClient(c,js.map(x=>x[0]),'pdf',null,false,true)}
   $('#exp').onclick=()=>exporter(c);
-  $('#dvB').onclick=async()=>{try{const cf=await conf();
-   const jc=[...app.querySelectorAll('.jx:checked')].map(e=>e.value).sort();const fr=d=>{const [y,m,j]=d.split('-');return j+'/'+m+'/'+y};
-   const dInt=jc.length?(jc.length===1?fr(jc[0]):fr(jc[0])+' au '+fr(jc[jc.length-1])):dFr(Date.now());
-   const koD=(await by('photos','c',c.id)).filter(x=>x.statut==='non').sort((a,b)=>a.date-b.date);
-   const sujet=`Demande de devis de régularisation – ${[c.dep,c.client,c.nom,c.type,dInt].filter(Boolean).join(' – ')}`;
-   const corps=`Bonjour,\n\nMerci de faire un devis de régularisation pour l'intervention suivante :\n\n${[['Client',c.client],['Chantier',c.nom],['Date d\'intervention',dInt],['Type d\'intervention',c.type],['Adresse',c.adresse],['Donneur d\'ordre',c.ct&&[c.ct.o_soc,qui(c.ct,'o_'),c.ct.o_tel,c.ct.o_mail].filter(Boolean).join(' · ')],['Zone de déplacement',zoneTxt(c)],['N° de dépannage (signé par le client)',c.dep],['N° d\'affaire / commande',c.ref],['Technicien',cf.tech]].filter(r=>r[1]).map(([k,v])=>'- '+k+' : '+v).join('\n')}${(()=>{const k=c.signe||{};const qui=[civLong(k.civ),k.prenom,k.nom].filter(Boolean).join(' ');const L=[['Contact sur site',[qui,k.fonction].filter(Boolean).join(' – ')],['Mail du contact',k.mail],['Envoyer le devis à',[c.mail,k.mail&&k.mail!==c.mail?k.mail:''].filter(Boolean).join(', ')],['En copie',c.mailCc]].filter(r=>r[1]);return (prevoirTxt(c)?'\n\nÀ prévoir : '+prevoirTxt(c):'')+(koD.length?'\n\nPoints restant à faire ('+koD.length+') :\n'+koD.map(x=>'- '+dFr(x.date)+' · '+x.cat+' : '+(x.comment||'—')).join('\n'):'')+(L.length?'\n\nContact et destinataires du devis :\n'+L.map(([x,v])=>'- '+x+' : '+v).join('\n'):'')})()}${$('#dvT').value.trim()?'\n\nÀ chiffrer :\n'+$('#dvT').value.trim():''}\n\nCordialement,\n${cf.tech||''}`;
-   if($('#dvP').checked){const jj=[...app.querySelectorAll('.jx:checked')].map(e=>e.value);if(!jj.length)return toast('Cochez au moins un jour pour le rapport PDF');
-    const r=await creerRapport(c,jj,'pdf');if(!r)return;toast('Destinataire à choisir : '+MAIL_DEVIS,6000);await envoyer([r.file],sujet,corps,MAIL_DEVIS)}
-   else location.href='mailto:'+MAIL_DEVIS+'?subject='+encodeURIComponent(sujet)+'&body='+encodeURIComponent(corps)}catch(e){console.error(e);toast('Mail impossible : '+e.message,6000)}};
+  $('#dvX').onclick=()=>nav('devis',{id:c.id});
+  $('#rgX').onclick=()=>nav('devis',{id:c.id,reg:1});
  }
  if($('#arc'))$('#arc').onclick=()=>archiver([c.id]);
  if($('#fiB'))$('#fiB').onclick=async()=>{const v=$('#fiN').value.trim();if(!v)return $('#fiN').focus();const y=await get('chantiers',c.id);majRef(y,numInterv(v)||v.toUpperCase());await put('chantiers',y);toast('N° FI '+y.ref+' lié au '+y.dep,5000);render()};
@@ -708,6 +722,213 @@ V.chantier=async p=>{
  if($('#finI'))$('#finI').onclick=()=>terminerInterv(c.id);
  app.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>nav('chantier',{id:c.id,tab:b.dataset.t},true));
 };
+
+/* ---------- Demande de devis : formulaire prérempli depuis le dossier, Excel avec photos, mail au bureau ---------- */
+// Familles de pièces : un onglet chacune, dans l'appli et dans l'Excel
+const DV_PIECES=['Batteries','Condensateurs DC','Ventilateurs G1','Ventilateurs G2','Ventilateurs G3','Ventilateurs G4','Condensateurs AC in','Condensateurs AC out','Cartes électroniques','Contacteurs','Selfs'];
+const DV_MAX=4; // références par famille et par machine
+// Pièces cochées « Prévoir » sans précision : le technicien choisit la bonne famille
+const DV_CHOIX={'Ventilateurs':DV_PIECES.slice(2,6),'Condensateurs AC':DV_PIECES.slice(6,8)};
+const DV_TABS=[...DV_PIECES,'Autres pièces'];
+const dvOng=l=>l.fam||'Autres pièces';
+let DV_TAB={}; // onglet de pièces ouvert, par demande
+const dvMemes=(d,l)=>d.mat.filter(x=>x.on&&x.fam&&x.fam===l.fam&&(x.mid||'')===(l.mid||''));
+const dvLab=(d,l)=>{if(!l.fam)return l.des||'Autre pièce';if(!l.on)return l.fam;const G=dvMemes(d,l);return l.fam+(G.length>1?' – réf. '+(G.indexOf(l)+1):'')};
+const DV_PV={'Remplacement batteries':'Batteries','Remplacement condensateurs DC':'Condensateurs DC','Remplacement condensateurs AC':'Condensateurs AC','Remplacement ventilateurs':'Ventilateurs','Remplacement carte d\'alimentation':'Cartes électroniques'};
+const dvNb=v=>{const s=String(v??'').trim().replace(',','.');return s!==''&&isFinite(s)&&+s>=0?+s:null};
+const dvMul=(a,b)=>{const x=dvNb(a),y=dvNb(b);return x===null||y===null?null:Math.round(x*y*100)/100};
+const dvH=v=>v===null?'—':String(v).replace('.',',')+' h';
+const dvMid=(m,i)=>m.id||'m'+i;
+// Complète la demande avec les pièces cochées « Prévoir » dans le dossier (une seule fois chacune)
+const DV_TIT=reg=>reg?'Demande de devis de régularisation suite à intervention':'Demande de devis suite à intervention';
+// Dates saisies sur les machines, sinon jours des photos, sinon date du dossier
+const dateInt=async c=>{const a=datesI(c);if(a)return a;const j=[...new Set((await by('photos','c',c.id)).map(x=>dIso(x.date)))].sort();return j.length?(j.length>1?jIso(j[0])+' au '+jIso(j[j.length-1]):jIso(j[0])):c.dateInterv?dFr(c.dateInterv):''};
+// Texte repris du dossier : ce qui a été fait (régularisation) ou ce qui reste à faire (prochaine intervention)
+async function dvTravaux(c,reg){const M=c.machines||[],ps=(await by('photos','c',c.id)).sort((a,b)=>a.date-b.date),L=[];
+ if(reg){M.forEach((m,i)=>visites(m).forEach(v=>{const t=[v.com,v.pieces&&'Pièces remplacées : '+v.pieces].filter(Boolean).join('\n');if(t)L.push([M.length>1?machTitre(m,i):'',jIso(v.date)].filter(Boolean).join(' – ')+' :\n'+t)}));
+  for(const x of ps)if(x.statut==='oui'&&comPh(x))L.push('- Fait : '+comPh(x))}
+ else{for(const x of prevoirL(c))L.push('- '+x);for(const x of ps)if(x.statut==='non')L.push('- '+(comPh(x)||'Point relevé le '+dFr(x.date)+' ('+x.cat+')'))}
+ return L.join('\n')}
+const DV_TRAV=reg=>reg?"Ce qui a été fait lors de l'intervention":'Ce qui doit être fait à la prochaine intervention';
+// K = 'regule' (travaux déjà faits) ou 'devis' (travaux ou pièces à prévoir)
+function dvInit(c,K){const d=c[K]?JSON.parse(JSON.stringify(c[K])):{};
+ d.mat=d.mat||[];for(const l of d.mat)if(!l.fam&&!l.libre&&(DV_PIECES.includes(l.des)||DV_CHOIX[l.des]))l.fam=l.des;for(const l of d.mat)if(l.fam&&!DV_PIECES.includes(l.fam)&&!DV_CHOIX[l.fam])delete l.fam;for(const f of DV_PIECES)if(!d.mat.some(l=>l.fam===f))d.mat.push({id:uid(),fam:f,des:f});
+ const rang=l=>{const i=DV_PIECES.indexOf(l.fam);return i>=0?i:DV_CHOIX[l.fam]?DV_PIECES.indexOf(DV_CHOIX[l.fam][0])-.5:99};d.mat=d.mat.map((l,i)=>[l,i]).sort((a,b)=>rang(a[0])-rang(b[0])||a[1]-b[1]).map(x=>x[0]);
+ d.bat=d.bat||{};d.photos=d.photos||[];d.pvVus=d.pvVus||[];
+ if(K==='regule')return d;
+ const S=[...(c.machines||[]).map((m,i)=>[dvMid(m,i),m.prevoir]),['',c.prevoir]];
+ for(const [mid,pv] of S)if(pv&&pv.on)for(const it of (pv.items||[]).map(pvNorm)){const k=mid+'|'+it;if(d.pvVus.includes(k))continue;
+  const des=it==='Autres'?(pv.autre||''):DV_PV[it]||it;if(!des)continue;d.pvVus.push(k);
+  const l=d.mat.find(x=>x.des===des&&!x.on&&!x.mid);if(l){l.on=true;l.mid=mid;if(/^Remplacement carte/.test(it)&&!l.ref)l.ref="Carte d'alimentation"}else d.mat.push({id:uid(),des,on:true,mid,...(DV_PIECES.includes(des)||DV_CHOIX[des]?{fam:des}:{})})}
+ d.mat=d.mat.map((l,i)=>[l,i]).sort((a,b)=>rang(a[0])-rang(b[0])||a[1]-b[1]).map(x=>x[0]);return d}
+const dvMachines=(c,d)=>(c.machines||[]).map((m,i)=>({m,i,k:dvMid(m,i)})).filter(x=>!(d.sans||[]).includes(x.k));
+V.devis=async p=>{
+ const c=await get('chantiers',p.id);if(!c)return nav('home',{},true);
+ const reg=!!p.reg,K=reg?'regule':'devis';
+ head(reg?'Devis de régule':'Demande de devis',true);
+ const d=dvInit(c,K),cf=await conf(),ct=c.ct||{},ms=c.machines||[],mem=((await get('reglages','fournisseurs'))||{}).v||[];
+ if(!d.trav)d.trav=await dvTravaux(c,reg);const dI=await dateInt(c);
+ const contact=ct.s_nom||[c.signe&&c.signe.prenom,c.signe&&c.signe.nom].filter(Boolean).join(' ');
+ const ch=(k,l,v,x='')=>`<label for="dv_${k}">${l}</label><input id="dv_${k}" data-d="${k}" value="${esc(v||'')}" autocomplete="off" ${x}>`;
+ const nb=(k,l,v)=>`<div class="grow" style="flex-basis:130px">${ch(k,l,v,'inputmode="decimal"')}</div>`;
+ const nomM=(m,i)=>m.repere||[m.marque,m.modele].filter(Boolean).join(' ')||'Machine '+(i+1);
+ // Machine qui a encore une case libre pour cette famille (null : tout est plein)
+ const dvLibre=f=>{const L=d.mat.filter(x=>x.fam===f&&x.on),n=k=>L.filter(x=>(x.mid||'')===k).length,der=L.length?L[L.length-1].mid||'':'';if(n(der)<DV_MAX)return der;if(ms.length<2)return null;const k=ms.map(dvMid).find(k=>n(k)<DV_MAX);return k===undefined?null:k};
+ const kT=c.id+K,onglets=[...DV_TABS];for(const l of d.mat)if(!onglets.includes(dvOng(l)))onglets.splice(onglets.indexOf(DV_CHOIX[l.fam][0]),0,l.fam);
+ if(!onglets.includes(DV_TAB[kT]))DV_TAB[kT]=dvOng(d.mat.find(l=>l.on)||{fam:'Batteries'});
+ const ligne=(l,n)=>`<div data-l="${esc(l.id)}" style="border-top:1px solid var(--line);padding:6px 0">
+  <div class="chk"><input type="checkbox" data-lk="on" id="lo${n}" ${l.on?'checked':''}><label for="lo${n}" style="margin:0;color:inherit"><b>${esc(dvLab(d,l))}</b></label></div>
+  <div class="lz" ${l.on?'':'hidden'} style="margin-left:12px">
+   ${DV_CHOIX[l.fam]?`<label for="lc${n}">Lequel ?</label><select id="lc${n}" data-lch><option value="">À préciser</option>${DV_CHOIX[l.fam].map(x=>`<option>${esc(x)}</option>`).join('')}</select>`:''}
+   ${l.libre?`<label for="ld${n}">Désignation</label><input id="ld${n}" data-lk="des" value="${esc(l.des||'')}">`:''}
+   ${ms.length>1?`<label for="lm${n}">Machine</label><select id="lm${n}" data-lk="mid"><option value="">Toutes / non précisée</option>${ms.map((m,i)=>`<option value="${esc(dvMid(m,i))}" ${l.mid===dvMid(m,i)?'selected':''}>${esc(nomM(m,i))}</option>`).join('')}</select>`:''}
+   <label for="lr${n}">Référence / caractéristiques</label><input id="lr${n}" data-lk="ref" value="${esc(l.ref||'')}" placeholder="ex. marque, tension, capacité…">
+   <div class="row"><div style="flex:0 0 100px"><label for="lq${n}">Quantité</label><input id="lq${n}" data-lk="qte" inputmode="decimal" value="${esc(l.qte||'')}"></div>
+   <div class="grow"><label for="lf${n}">Fournisseur à consulter</label><input id="lf${n}" data-lk="four" list="dvF" value="${esc(l.four||'')}" autocomplete="off"></div></div>
+   <div class="row" style="margin-top:8px">${l.photoId?`<img data-vi="${esc(l.photoId)}" alt="Photo de la pièce" style="width:84px;height:84px;object-fit:cover;border-radius:8px">`:''}<button type="button" class="b" data-lcam style="min-height:44px">📷 Photo</button><button type="button" class="b" data-lp style="min-height:44px">🖼 Choisir</button>${l.photoId?'<button type="button" class="b" data-lrot style="min-height:44px">🔄 Pivoter / rogner</button><button type="button" class="b" data-lpx style="min-height:44px">Retirer la photo</button>':''}</div>
+   ${l.plus?'<button type="button" class="b sup" data-lsup style="min-height:44px;margin-top:8px">Supprimer cette case</button>':''}
+  </div></div>`;
+ app.innerHTML=`<p class="mut">Ce qui est déjà dans le dossier est repris. Tout s'enregistre au fur et à mesure, même sans réseau.</p>
+ <div class="card"><h2>1. Client et site</h2>
+  <div class="mut">${[["Donneur d'ordre",ct.o_soc],['Client / site',c.client],['Adresse',c.adresse],["N° d'intervention",numI(c)],["Date d'intervention",dI]].filter(x=>x[1]).map(([a,b])=>`<div><b>${a} :</b> ${esc(b)}</div>`).join('')||'Client et adresse non renseignés.'}</div>
+  <button type="button" class="b" id="dvEd" style="min-height:40px;margin-top:8px">Modifier la fiche du dossier</button>
+  ${ch('contact','Contact sur site (nom, tél.)',d.contact??[contact,ct.s_tel].filter(Boolean).join(', '))}${zoneSel('dvZ',c.zone)}</div>
+ <div class="card"><h2>2. Contraintes d'accès</h2>${ch('hab','Habilitation / autorisation',d.hab,'placeholder="ex. plan de prévention, badge…"')}
+  <label for="dv_hor">Horaires d'intervention</label><select id="dv_hor" data-d="hor">${['','Heures ouvrées','Heures non ouvrées'].map(x=>`<option value="${x}" ${x===(d.hor||'')?'selected':''}>${x||'Non précisés'}</option>`).join('')}</select>
+  ${ch('sens','Site sensible, autres contraintes',d.sens)}</div>
+ <div class="card"><h2>3. Nature de l'intervention</h2><div class="mut"><b>Type :</b> ${esc(c.type||'non précisé')}</div>
+  <label for="dv_trav">${DV_TRAV(reg)}</label><textarea id="dv_trav" data-d="trav" rows="6">${esc(d.trav||'')}</textarea><button type="button" class="b" id="dvRe" style="min-height:44px;margin-top:6px">↻ Reprendre depuis le dossier</button></div>
+ <div class="card"><h2>4. Machine${ms.length>1?'s':''}</h2>${ms.map((m,i)=>{const k=dvMid(m,i),b=d.bat[k]||{},on=!(d.sans||[]).includes(k);
+  const bi=(f,l,x='')=>`<div class="grow" style="flex-basis:130px"><label for="b${i}${f}">${l}</label><input id="b${i}${f}" data-bk="${f}" value="${esc(b[f]||'')}" ${x}></div>`;
+  return `<div data-b="${esc(k)}" style="${i?'border-top:1px solid var(--line);margin-top:10px;padding-top:6px':''}"><div class="chk"><input type="checkbox" data-bon id="bo${i}" ${on?'checked':''}><label for="bo${i}" style="margin:0;color:inherit"><b>${esc(nomM(m,i))}</b><br><span class="mut">${esc([m.marque,m.modele,m.puissance,m.serie&&'n° '+m.serie].filter(Boolean).join(' · ')||'plaque non renseignée')}</span></label></div>
+  <div class="lz" ${on?'':'hidden'}><div class="row">${bi('mod','Batteries : marque et modèle')}${bi('cap','Tension et capacité par bloc','placeholder="ex. 12 V – 100 Ah"')}</div><div class="row">${bi('br','Nombre de branches','inputmode="numeric"')}${bi('bl','Blocs par branche','inputmode="numeric"')}</div><p class="mut" style="margin:6px 0 0">Total de blocs : <b data-bt></b></p></div></div>`}).join('')||'<p class="mut">Aucune machine dans ce dossier.</p>'}
+  <button type="button" class="b w" id="dvM" style="margin-top:10px">${ms.length?'Compléter les machines (marque, type, puissance, n° de série)':'+ Ajouter une machine'}</button></div>
+ <div class="card"><h2>5. Temps ${reg?'passé sur site':'estimé pour la prochaine intervention'}</h2><div class="row">${nb('nb','Nombre de techniciens',d.nb)}${nb('h','Heures par technicien',d.h)}</div><p style="margin:8px 0 0">Total : <b id="dvT1"></b></p></div>
+ <div class="card"><h2>6. Matière et demandes de prix</h2><p class="mut">Choisissez une famille, cochez ce qu'il faut chiffrer. Le chiffre indique le nombre de cases cochées.</p>
+  <div id="dvO" role="tablist" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${onglets.map(o=>`<button type="button" role="tab" class="b" data-o="${esc(o)}" style="min-height:44px;padding:0 12px;font-size:15px"></button>`).join('')}</div>${d.mat.map((l,n)=>ligne(l,n)+(l.fam&&!DV_CHOIX[l.fam]&&d.mat.filter(x=>x.fam===l.fam).pop()===l?`<button type="button" class="b" data-lplus="${esc(l.fam)}" ${l.on&&dvLibre(l.fam)!==null?'':'hidden'} style="min-height:44px;margin:0 0 10px 12px">+ Autre référence</button>`:'')).join('')}
+  <button type="button" class="b w" id="dvA" style="margin-top:8px">+ Autre pièce</button><datalist id="dvF">${mem.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+ <div class="card"><h2>7. Deuxième intervention</h2><label for="dv_r">À prévoir ?</label><select id="dv_r" data-d="r">${['','Non','Oui'].map(x=>`<option value="${x}" ${x===(d.r||'')?'selected':''}>${x||'À préciser'}</option>`).join('')}</select>
+  <div id="dvR" ${d.r==='Oui'?'':'hidden'}>${ch('rm','Motif',d.rm)}<div class="row">${nb('rn','Nombre de techniciens',d.rn)}${nb('rh','Heures par technicien',d.rh)}</div><p style="margin:8px 0 0">Total : <b id="dvT2"></b></p></div>
+  <p style="margin:12px 0 0;font-size:18px">Total à chiffrer : <b id="dvT3"></b></p></div>
+ <div class="card"><h2>Autres photos</h2><p class="mut">Les étiquettes des machines et les photos des pièces cochées partent déjà.</p>
+  <div class="row">${d.photos.map(id=>`<div style="text-align:center"><img data-vi="${esc(id)}" alt="Photo jointe" style="width:84px;height:84px;object-fit:cover;border-radius:8px;display:block"><button type="button" class="b" data-phx="${esc(id)}" style="min-height:44px;padding:0 8px;margin-top:4px">Retirer</button></div>`).join('')}</div>
+  <button type="button" class="b w" id="dvP" style="margin-top:8px">+ Joindre une photo du dossier</button>
+  <div class="chk"><input type="checkbox" id="dvJ" ${d.jpg?'checked':''}><label for="dvJ" style="margin:0;color:inherit">Joindre aussi les photos en JPG (pour les fournisseurs)</label></div>
+  ${reg?`<div class="chk"><input type="checkbox" id="dvPdf" ${d.pdf?'checked':''}><label for="dvPdf" style="margin:0;color:inherit">Joindre aussi le rapport PDF (tous les jours)</label></div>`:''}</div>
+ <button type="button" class="b p w" id="dvGo">📩 Créer l'Excel et préparer le mail</button>
+ <p class="mut">À : ${esc(MAIL_DEVIS)}. L'Excel est aussi rangé dans l'onglet Docs. Le mail reste à vérifier et à envoyer.</p><div style="height:40px"></div>`;
+ for(const im of app.querySelectorAll('[data-vi]'))get('photos',im.dataset.vi).then(async x=>{if(x)im.src=URL.createObjectURL(await vignette(x));else im.remove()});
+ const lire=()=>{app.querySelectorAll('[data-d]').forEach(e=>d[e.dataset.d]=e.value.trim());d.jpg=$('#dvJ').checked;if(reg)d.pdf=$('#dvPdf').checked;d.sans=[];
+  app.querySelectorAll('[data-b]').forEach(z=>{const k=z.dataset.b;if(!z.querySelector('[data-bon]').checked)d.sans.push(k);const b={};z.querySelectorAll('[data-bk]').forEach(e=>b[e.dataset.bk]=e.value.trim());d.bat[k]=b;
+   const t=dvMul(b.br,b.bl);z.querySelector('[data-bt]').textContent=t===null?'—':t;z.querySelector('.lz').hidden=!z.querySelector('[data-bon]').checked});
+  app.querySelectorAll('[data-l]').forEach(z=>{const l=d.mat.find(x=>x.id===z.dataset.l);z.querySelectorAll('[data-lk]').forEach(e=>l[e.dataset.lk]=e.type==='checkbox'?e.checked:e.value.trim());z.querySelector('.lz').hidden=!l.on});
+  app.querySelectorAll('[data-l]').forEach(z=>z.querySelector('b').textContent=dvLab(d,d.mat.find(x=>x.id===z.dataset.l)));
+  const oT=DV_TAB[kT];app.querySelectorAll('[data-l]').forEach(z=>z.hidden=dvOng(d.mat.find(x=>x.id===z.dataset.l))!==oT);$('#dvA').hidden=oT!=='Autres pièces';
+  app.querySelectorAll('#dvO [data-o]').forEach(b=>{const o=b.dataset.o,q=d.mat.filter(l=>l.on&&dvOng(l)===o).length,a=o===oT;b.textContent=o+(q?' ('+q+')':'');b.classList.toggle('p',a);b.setAttribute('aria-selected',a);b.style.borderColor=q&&!a?'var(--pri)':''});
+  app.querySelectorAll('[data-lplus]').forEach(b=>b.hidden=b.dataset.lplus!==oT||!d.mat.some(x=>x.fam===b.dataset.lplus&&x.on)||dvLibre(b.dataset.lplus)===null);
+  const a=dvMul(d.nb,d.h);$('#dvT1').textContent=dvH(a);
+  $('#dvR').hidden=d.r!=='Oui';const b=d.r==='Oui'?dvMul(d.rn,d.rh):null;
+  $('#dvT2').textContent=dvH(b);$('#dvT3').textContent=dvH(a===null&&b===null?null:(a||0)+(b||0))};
+ let file=Promise.resolve();
+ const sauve=()=>{lire();const v=JSON.parse(JSON.stringify(d)),z=$('#dvZ').value;return file=file.catch(()=>{}).then(async()=>{const y=await get('chantiers',c.id);if(!y)throw new Error('dossier introuvable');y[K]=v;y.zone=z;await put('chantiers',y)})};
+ const garde=()=>sauve().catch(e=>{console.error(e);toast('Demande non enregistrée : '+e.message,6000);throw e});
+ const refaire=async()=>{const y=scrollY;await garde();await render();scrollTo(0,y)};
+ lire();app.querySelectorAll('input,select,textarea').forEach(e=>{e.addEventListener('input',lire);e.addEventListener('change',()=>garde().catch(()=>{}))});
+ $('#dvEd').onclick=async()=>{await garde();nav(c.dep?'depannage':'editChantier',{id:c.id})};
+ $('#dvRe').onclick=async()=>{const t=await dvTravaux(c,reg);if(!t)return toast(reg?'Rien de noté comme fait dans ce dossier':'Rien à prévoir ni « Pas fait » dans ce dossier');if($('#dv_trav').value.trim()&&!confirm('Remplacer le texte par ce qui est dans le dossier ?'))return;$('#dv_trav').value=t;garde().catch(()=>{})};
+ $('#dvM').onclick=async()=>{await garde();nav('chantier',{id:c.id,tab:'machines'})};
+ $('#dvA').onclick=()=>{lire();d.mat.push({id:uid(),des:'',libre:true,on:true});sauveD()};
+ // Après un changement de structure, on enregistre d sans relire l'écran
+ const sauveD=async()=>{const v=JSON.parse(JSON.stringify(d)),z=$('#dvZ').value,y0=scrollY;try{await (file=file.catch(()=>{}).then(async()=>{const y=await get('chantiers',c.id);y[K]=v;y.zone=z;await put('chantiers',y)}));await render();scrollTo(0,y0)}catch(e){console.error(e);toast('Demande non enregistrée : '+e.message,6000)}};
+ app.querySelectorAll('#dvO [data-o]').forEach(b=>b.onclick=()=>{DV_TAB[kT]=b.dataset.o;lire()});
+ const deB=b=>d.mat.find(x=>x.id===b.closest('[data-l]').dataset.l);
+ app.querySelectorAll('[data-lplus]').forEach(b=>b.onclick=()=>{lire();const f=b.dataset.lplus,mid=dvLibre(f);if(mid===null)return toast('Maximum '+DV_MAX+' par machine');const i=d.mat.findLastIndex?d.mat.findLastIndex(x=>x.fam===f):d.mat.map(x=>x.fam).lastIndexOf(f);d.mat.splice(i+1,0,{id:uid(),fam:f,des:f,on:true,mid,plus:true});sauveD()});
+ app.querySelectorAll('[data-lsup]').forEach(b=>b.onclick=()=>{lire();const l=deB(b);if((l.ref||l.qte||l.photoId)&&!confirm('Supprimer « '+dvLab(d,l)+' » ?'))return;d.mat=d.mat.filter(x=>x!==l);sauveD()});
+ app.querySelectorAll('[data-lch]').forEach(e=>e.onchange=()=>{if(!e.value)return;lire();const l=deB(e),v=d.mat.find(x=>x.fam===e.value&&!x.on&&!x.ref&&!x.photoId);if(v)d.mat=d.mat.filter(x=>x!==v);l.fam=l.des=e.value;DV_TAB[kT]=dvOng(l);if(d.mat.some(x=>x!==l&&x.fam===l.fam))l.plus=true;sauveD()});
+ app.querySelectorAll('[data-lrot]').forEach(b=>b.onclick=async()=>{const y0=scrollY;try{await garde()}catch(e){return}if(await retoucher(deB(b).photoId)){await render();scrollTo(0,y0)}});
+ app.querySelectorAll('[data-lcam]').forEach(b=>b.onclick=()=>{lire();const l=deB(b),i=document.createElement('input');i.type='file';i.accept='image/*';i.setAttribute('capture','environment');i.hidden=true;document.body.append(i);i.addEventListener('cancel',()=>i.remove());
+  i.onchange=async()=>{const f=i.files[0];i.remove();if(!f)return;try{toast('Enregistrement de la photo…',1200);const x={id:uid(),chantierId:c.id,blob:await reduire(f,1800),thumb:await reduire(f,400),date:Date.now(),cat:'Matériel',comment:dvLab(d,l)+(l.ref?' – '+l.ref:'')};await put('photos',x);l.photoId=x.id;await sauveD()}catch(e){console.error(e);toast('Photo non enregistrée : '+e.message,6000)}};i.click()});
+ app.querySelectorAll('[data-lp]').forEach(b=>b.onclick=async()=>{lire();const l=d.mat.find(x=>x.id===b.closest('[data-l]').dataset.l);const id=await choisirPhoto(c,'Photo – '+dvLab(d,l));if(!id)return;l.photoId=id;sauveD()});
+ app.querySelectorAll('[data-lpx]').forEach(b=>b.onclick=()=>{lire();delete d.mat.find(x=>x.id===b.closest('[data-l]').dataset.l).photoId;sauveD()});
+ $('#dvP').onclick=async()=>{lire();const id=await choisirPhoto(c,'Photo à joindre');if(!id||d.photos.includes(id))return;d.photos.push(id);sauveD()};
+ app.querySelectorAll('[data-phx]').forEach(b=>b.onclick=()=>{lire();d.photos=d.photos.filter(x=>x!==b.dataset.phx);sauveD()});
+ $('#dvGo').onclick=async()=>{const B=$('#dvGo');try{await garde();B.disabled=true;B.textContent='Préparation…';
+  const four=[...new Set([...mem,...d.mat.filter(l=>l.on&&l.four).map(l=>l.four)])].sort((a,b)=>a.localeCompare(b,'fr'));await put('reglages',{k:'fournisseurs',v:four});
+  const y=await get('chantiers',c.id),r=await devisExcel(y,y[K],cf,reg);
+  await put('docs',{id:uid(),chantierId:c.id,nom:r.files[0].name,blob:r.files[0],date:Date.now(),auto:1});
+  if(reg&&d.pdf){const J=[...new Set((await by('photos','c',c.id)).map(x=>dIso(x.date)))];if(J.length){const q=await creerRapport(y,J,'pdf');if(q)r.files.push(q.file)}else toast('Aucune photo : pas de rapport PDF à joindre',5000)}
+  {const z=await get('chantiers',c.id);z[K].le=d.le=Date.now();if(!(z.suit&&z.suit[K])){z.suit={...(z.suit||{}),[K]:Date.now()};if(signeLe(z))toast('Bon déjà signé : « '+SUIT[K]+' » est ajouté sous la signature, avec la date. Renvoyez le bon au client si besoin.',9000)}await put('chantiers',z)}
+  const tot=r.files.reduce((a,f)=>a+f.size,0);if(tot>20e6)toast('Mail de '+Math.round(tot/1e6)+' Mo : il risque d\'être refusé (limite ~20 Mo)',5000);
+  await envoyer(r.files,r.sujet,r.corps,MAIL_DEVIS)}
+  catch(e){console.error(e);toast('Demande de devis impossible : '+e.message,6000)}finally{B.disabled=false;B.textContent='📩 Créer l\'Excel et préparer le mail'}};
+};
+async function devisExcel(c,d,cf,reg){const TIT=DV_TIT(reg),dI=await dateInt(c);
+ await charge('exceljs.min.js','ExcelJS');
+ const ct=c.ct||{},M=dvMachines(c,d),L=d.mat.filter(l=>l.on&&(l.des||l.ref||l.photoId)),PH=[];
+ const num=(id,leg)=>{if(!id)return '';let i=PH.findIndex(x=>x.id===id);if(i<0){PH.push({id,leg});i=PH.length-1}return i+1};
+ // Photos supprimées depuis : on ne leur donne pas de numéro
+ const vus=new Map();for(const id of [...M.map(x=>x.m.photoId),...L.map(l=>l.photoId),...(d.photos||[])].filter(Boolean))if(!vus.has(id)){const x=await get('photos',id);if(x&&x.blob)vus.set(id,x)}
+ const ok=id=>vus.has(id)?id:null;
+ for(const {m,i} of M)num(ok(m.photoId),'Plaque – '+machTitre(m,i));
+ const wb=new ExcelJS.Workbook();wb.creator='ACTEIS ENR';
+ const ws=wb.addWorksheet(reg?'Devis de régularisation':'Demande de devis',{views:[{showGridLines:false}],pageSetup:{paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,margins:{left:.4,right:.4,top:.4,bottom:.4,header:.2,footer:.2}}});
+ ws.columns=[{width:32},{width:32},{width:10},{width:25},{width:28}];
+ const colle=[]; // photos à poser dans la colonne D, à côté de la pièce ou de la machine
+ const fin={style:'thin',color:{argb:'FFB8C2CF'}},B={top:fin,left:fin,right:fin,bottom:fin},fond=x=>({type:'pattern',pattern:'solid',fgColor:{argb:x}}),F=(o={})=>({name:'Arial',size:10,...o});
+ let n=0;const haut=(t,w)=>Math.max(18,14*String(t??'').split('\n').reduce((a,s)=>a+Math.max(1,Math.ceil(s.length/w)),0)+4);
+ const plein=(t,f,bg,h)=>{n++;ws.mergeCells(n,1,n,5);const x=ws.getCell(n,1);x.value=t;x.font=F(f);x.alignment={vertical:'middle',wrapText:true};if(bg)x.fill=fond(bg);ws.getRow(n).height=h};
+ const sec=t=>plein(t,{bold:true,size:11,color:{argb:'FFFFFFFF'}},'FF1F4E8C',20);
+ const row=(l,v,fmt)=>{n++;ws.mergeCells(n,2,n,5);const a=ws.getCell(n,1),b=ws.getCell(n,2);a.value=l;a.font=F({bold:true});a.fill=fond('FFEEF2F7');b.value=v===''||v===undefined?null:v;b.font=F({bold:!!(v&&v.formula)});if(fmt)b.numFmt=fmt;
+  a.alignment={vertical:'middle',wrapText:true};b.alignment={vertical:'middle',horizontal:'left',wrapText:true};for(let k=1;k<=5;k++)ws.getCell(n,k).border=B;ws.getRow(n).height=Math.max(haut(l,30),typeof v==='string'?haut(v,88):18);return n};
+ const val=v=>dvNb(v)??(v||null);
+ const prod=(l,x,y,a,b,fmt)=>row(l,{formula:`IF(AND(ISNUMBER(B${x}),ISNUMBER(B${y})),B${x}*B${y},"")`,result:dvMul(a,b)??''},fmt);
+ const HF='0.##" h"';
+ try{const lb=await (await fetch('logo.png')).blob();const bm=await createImageBitmap(lb);const li=wb.addImage({buffer:await lb.arrayBuffer(),extension:'png'});n++;ws.getRow(n).height=44;ws.addImage(li,{tl:{col:.05,row:.08},ext:{width:Math.round(50*bm.width/bm.height),height:50}});bm.close&&bm.close()}catch(e){console.warn('logo',e)}
+ plein(TIT,{bold:true,size:16,color:{argb:'FF1F4E8C'}},null,28);
+ row('N° de dépannage',c.dep);row('N° FI',c.ref);row('Date de la demande',dFr(Date.now()));row('Demandeur',cf.tech);row("Date d'intervention",dI);
+ sec('1. Client et site');row("Donneur d'ordre",[ct.o_soc,qui(ct,'o_'),ct.o_tel,ct.o_mail].filter(Boolean).join(' · '));row('Client / site',c.client||c.nom);row('Adresse du site',c.adresse);row('Contact sur site',d.contact);row('Zone de déplacement',zoneTxt(c));
+ sec("2. Contraintes d'accès");row('Habilitation / autorisation',d.hab);row("Horaires d'intervention",d.hor);row('Site sensible, autres contraintes',d.sens);
+ sec("3. Nature de l'intervention");row('Type',c.type);row(DV_TRAV(reg),d.trav);
+ sec('4. Machine'+(M.length>1?'s':''));if(!M.length)row('Machine','Non renseignée');
+ for(const {m,i,k} of M){const b=d.bat[k]||{};if(M.length>1)plein(machTitre(m,i),{bold:true,color:{argb:'FF1F4E8C'}},'FFE2EBF7',18);else if(m.repere)row('Repère',m.repere);
+  row('Marque',m.marque);row('Type / modèle',m.modele);row('Puissance',m.puissance);row('N° de série',m.serie);if(m.annee)row('Année',m.annee);if(ok(m.photoId)){row('Étiquette',null);ws.getRow(n).height=112;colle.push([m.photoId,n,1])}
+  if(Object.values(b).some(Boolean)){row('Batteries : marque et modèle',b.mod);row('Batteries : tension et capacité',b.cap);const x=row('Batteries : nombre de branches',val(b.br)),y=row('Batteries : blocs par branche',val(b.bl));prod('Batteries : total de blocs',x,y,b.br,b.bl,'0')}}
+ sec('5. Temps '+(reg?'passé sur site':'estimé pour la prochaine intervention'));const a1=row('Nombre de techniciens',val(d.nb)),a2=row('Heures par technicien',val(d.h)),t1=prod('Total heures sur site',a1,a2,d.nb,d.h,HF);
+ sec('6. Matière et demandes de prix');
+ const poser=id=>{ws.getRow(n).height=Math.max(ws.getRow(n).height,112);ws.getCell(n,4).alignment={vertical:'bottom',horizontal:'center'};colle.push([id,n])};
+ const lig=(v,o)=>{n++;v.forEach((x,k)=>{const q=ws.getCell(n,k+1);q.value=x===''?null:x;q.font=F({bold:!!o});if(o)q.fill=fond('FFEEF2F7');q.border=B;q.alignment={vertical:'middle',wrapText:true,horizontal:k===2||k===3?'center':'left'}});ws.getRow(n).height=Math.max(haut(v[0],30),haut(v[1],32),haut(v[4],30))};
+ lig(['Désignation','Référence / caractéristiques','Quantité','Photo','Fournisseur à consulter'],1);
+ for(const l of L){const x=M.length>1&&M.find(x=>x.k===l.mid);const N=dvLab(d,l)+(x?' ('+machTitre(x.m,x.i)+')':''),k=num(ok(l.photoId),N);lig([N,l.ref||'',val(l.qte)??'',k?'Photo '+k:'',l.four||'']);if(k)poser(l.photoId)}
+ if(!L.length)lig(['Aucune pièce indiquée','','','','']);
+ for(const id of d.photos||[]){const x=vus.get(id);if(x)num(id,comPh(x)||x.cat)}
+ let t2=0;sec('7. Deuxième intervention');row('À prévoir ?',d.r||'À préciser');
+ if(d.r==='Oui'){row('Motif',d.rm);const x=row('Nombre de techniciens',val(d.rn)),y=row('Heures par technicien',val(d.rh));t2=prod('Total heures 2e intervention',x,y,d.rn,d.rh,HF)}
+ const h1=dvMul(d.nb,d.h),h2=d.r==='Oui'?dvMul(d.rn,d.rh):null,tot=h1===null&&h2===null?null:(h1||0)+(h2||0),R=t2?`B${t1},B${t2}`:`B${t1}`;
+ row('Total heures à chiffrer',{formula:`IF(COUNT(${R})=0,"",SUM(${R}))`,result:tot??''},HF);
+ for(const [id,r,et] of colle){const im=await imgInfo(await photoVue(vus.get(id)),600),z=Math.min((et?230:168)/im.w,(et?140:124)/im.h),w=im.w*z,col=ws.getColumn(et?2:4).width*7+5;
+  ws.addImage(wb.addImage({buffer:im.buf,extension:'jpeg'}),{tl:{col:(et?1:3)+(et?.03:Math.max(0,(col-w)/2/col)),row:r-1+.03},ext:{width:Math.round(w),height:Math.round(im.h*z)}})}
+ const files=[],page={paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.4,bottom:.4,header:.2,footer:.2}},bleu=t=>{t.font=F({bold:true,color:{argb:'FFFFFFFF'}});t.fill=fond('FF1F4E8C');t.alignment={vertical:'middle',wrapText:true}};
+ const grande=async(w,id,col,r,L,H)=>{const im=await imgInfo(await photoVue(vus.get(id)),1200),z=Math.min(L/im.w,H/im.h);w.addImage(wb.addImage({buffer:im.buf,extension:'jpeg'}),{tl:{col:col+.02,row:r-1+.02},ext:{width:Math.round(im.w*z),height:Math.round(im.h*z)}})};
+ // Un onglet par famille de pièces : référence, quantité, fournisseur et photo de chaque case
+ const ong=new Map();for(const l of L){const o=dvOng(l);ong.set(o,[...(ong.get(o)||[]),l])}
+ for(const [nom,P] of ong){const w=wb.addWorksheet(nom,{views:[{showGridLines:false}],pageSetup:page});w.columns=[{width:26},{width:66}];w.mergeCells('A1:B1');w.getCell('A1').value=nom+' – '+[numI(c),c.client||c.nom].filter(Boolean).join(' – ');w.getCell('A1').font=F({bold:true,size:14,color:{argb:'FF1F4E8C'}});w.getRow(1).height=28;let r=1;
+  for(const l of P){const x=M.find(x=>x.k===l.mid),k=PH.findIndex(y=>y.id===l.photoId)+1;r++;w.mergeCells(r,1,r,2);w.getCell(r,1).value=dvLab(d,l);bleu(w.getCell(r,1));w.getRow(r).height=22;
+   for(const [a,b] of [['Machine',x?[machTitre(x.m,x.i),x.m.serie&&'n° '+x.m.serie].filter(Boolean).join(' – '):''],['Référence / caractéristiques',l.ref],['Quantité',val(l.qte)],['Fournisseur à consulter',l.four]]){if(a==='Machine'&&!b)continue;r++;const p=w.getCell(r,1),q=w.getCell(r,2);p.value=a;q.value=b===''||b===undefined?null:b;p.font=F({bold:true});p.fill=fond('FFEEF2F7');q.font=F();p.border=q.border=B;p.alignment={vertical:'middle',wrapText:true};q.alignment={vertical:'middle',horizontal:'left',wrapText:true};w.getRow(r).height=Math.max(18,typeof b==='string'?haut(b,62):18)}
+   r++;const p=w.getCell(r,1),q=w.getCell(r,2);p.value=k?'Photo '+k:'Photo';p.font=F({bold:true});p.fill=fond('FFEEF2F7');p.border=q.border=B;p.alignment=q.alignment={vertical:'middle'};
+   if(k){w.getRow(r).height=255;await grande(w,l.photoId,1,r,440,330)}else{q.value='Pas de photo';q.font=F({italic:true,color:{argb:'FF5B6670'}});w.getRow(r).height=18}
+   r++;w.getRow(r).height=10}}
+ // Étiquettes des machines et autres photos jointes
+ const reste=PH.map((y,i)=>({...y,i})).filter(y=>!L.some(l=>l.photoId===y.id));
+ if(reste.length){const wp=wb.addWorksheet('Étiquettes et photos',{views:[{showGridLines:false}],pageSetup:page});wp.columns=[{width:48},{width:3},{width:48}];
+  wp.mergeCells('A1:C1');wp.getCell('A1').value='Étiquettes des machines et autres photos';wp.getCell('A1').font=F({bold:true,size:14,color:{argb:'FF1F4E8C'}});wp.getRow(1).height=28;
+  for(let q=0;q<reste.length;q++){const r=2+Math.floor(q/2)*2,k=1+(q%2)*2,t=wp.getCell(r,k);t.value=`Photo ${reste[q].i+1} – ${reste[q].leg}`;bleu(t);wp.getRow(r).height=32;wp.getRow(r+1).height=205;await grande(wp,reste[q].id,k-1,r+1,325,262)}}
+ if(d.jpg)for(let i=0;i<PH.length;i++)files.push(new File([await reduire(await photoVue(vus.get(PH[i].id)),1600)],`Photo_${i+1}_${fname(PH[i].leg)}.jpg`,{type:'image/jpeg'}));
+ const f=new File([await wb.xlsx.writeBuffer()],`${reg?'Demande_devis_regularisation':'Demande_devis'}_${[c.dep||c.ref,c.client||c.nom].filter(Boolean).map(fname).join('_')}_${dIso(Date.now())}.xlsx`,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+ const parF={};for(const l of L)(parF[l.four||'Fournisseur à définir']=parF[l.four||'Fournisseur à définir']||[]).push((dvNb(l.qte)!==null?l.qte+' × ':'')+dvLab(d,l)+(l.ref?' ('+l.ref+')':''));
+ const kD=c.signe||{},D=[...new Set([c.mail,kD.mail].filter(Boolean))].join(', ');
+ const suite=D||c.mailCc?'\n\nEnvoyer le devis à : '+(D||'—')+(c.mailCc?'\nEn copie : '+c.mailCc:''):'';
+ const corps=`Bonjour,\n\nNous vous prions de bien vouloir trouver ci-joint la ${TIT.charAt(0).toLowerCase()+TIT.slice(1)} au format Excel${PH.length?', avec '+PH.length+' photo'+(PH.length>1?'s':''):''}.\n\n${[['Client / site',c.client||c.nom],['N°',numI(c)],["Date d'intervention",dI],['Zone',zoneTxt(c)],['Machine'+(M.length>1?'s':''),M.map(({m})=>[m.marque,m.modele,m.puissance,m.serie&&'n° '+m.serie].filter(Boolean).join(' ')).filter(Boolean).join(' ; ')],['Heures à chiffrer',tot===null?'':dvH(tot)],['Deuxième intervention',d.r]].filter(x=>x[1]).map(([a,b])=>'- '+a+' : '+b).join('\n')}${d.trav?'\n\n'+DV_TRAV(reg)+' :\n'+d.trav:''}${!L.length?'':'\n\n'+(reg?'Matière à chiffrer':'Prix à demander')+' :\n'+Object.entries(parF).map(([a,b])=>'- '+a+' : '+b.join(', ')).join('\n')}${suite}\n\nCordialement,\n${signature(cf)}`;
+ return {files:[f,...files],sujet:TIT+[numI(c)&&' – n° '+numI(c),dI&&' – '+(/,| au /.test(dI)?'interventions des ':'intervention du ')+dI,' – '+(c.client||c.nom)].filter(Boolean).join(''),corps}}
 
 /* Photos : prise, réduction, géolocalisation */
 /* ---------- Anomalies entourées sur la photo : x.marques=[{id,t,note,x,y,w,h}] en fractions de l'image ; la photo d'origine n'est jamais modifiée ---------- */
@@ -743,6 +964,49 @@ function entourer(id){return new Promise(async fini=>{const x=await get('photos'
  pg.onpointercancel=()=>{p0=null;neuf=null;des()};
  const ro=new ResizeObserver(des);ro.observe(img);img.onload=des;img.src=url;etat();liste();
  const pop=async()=>{removeEventListener('popstate',pop);ro.disconnect();URL.revokeObjectURL(url);v.remove();await ecr;fini()};addEventListener('popstate',pop);q('#enX').onclick=()=>history.back()})}
+/* Retouche : pivoter par quarts de tour et rogner. La photo d'origine reste sur l'appareil (x.orig) pour pouvoir y revenir. */
+const tourne=m=>({...m,x:1-m.y-m.h,y:m.x,w:m.h,h:m.w}); // quart de tour vers la droite, coordonnées de 0 à 1
+const toile=(src,k,max)=>{const W=src.width,H=src.height,z=Math.min(1,(max||1e9)/Math.max(W,H)),w=Math.round(W*z),h=Math.round(H*z),c=document.createElement('canvas');c.width=k%2?h:w;c.height=k%2?w:h;
+ const g=c.getContext('2d');g.translate(c.width/2,c.height/2);g.rotate(k*Math.PI/2);g.drawImage(src,-w/2,-h/2,w,h);return c};
+// Sens du texte (étiquette, afficheur) : on lit la photo dans les 4 sens et on garde le plus lisible
+async function sensTexte(src){const w=await ocrWorker(),N=[];
+ for(let k=0;k<4;k++){const r=await w.recognize(toile(src,k,1300));N.push((r.data.words||[]).filter(m=>m.confidence>65&&/[A-Za-zÀ-ÿ0-9]{3,}/.test(m.text)).reduce((a,m)=>a+m.text.length*m.confidence/100,0))}
+ const k=N.indexOf(Math.max(...N)),autres=Math.max(...N.filter((_,i)=>i!==k));return N[k]>=8&&N[k]>autres*1.5?k:-1}
+function retoucher(id){return new Promise(async fini=>{const x=await get('photos',id);if(!x||!x.blob)return fini(false);
+ let src;try{src=await createImageBitmap(x.blob)}catch(e){toast('Photo illisible : '+e.message,5000);return fini(false)}
+ const v=document.createElement('div');v.id='lx';document.body.append(v);history.pushState({...cur,lx:1},'');
+ v.innerHTML=`<div class="bar"><b style="flex:1">Pivoter / rogner</b><button id="rtX">Annuler</button><button id="rtO" class="on">Enregistrer</button></div>
+ <div class="zone" id="rtZ" style="position:relative;overflow:hidden;touch-action:none"><canvas id="rtC" style="position:absolute;display:block"></canvas>
+  <div id="rtR" style="position:absolute;border:2px solid var(--acc);box-shadow:0 0 0 9999px #000a;cursor:move;touch-action:none">${['0,0','1,0','0,1','1,1'].map(c=>{const [a,b]=c.split(',');return `<i style="position:absolute;width:24px;height:24px;border:5px solid var(--acc);${+a?'right:-5px;border-left:0':'left:-5px;border-right:0'};${+b?'bottom:-5px;border-top:0':'top:-5px;border-bottom:0'}"></i>`}).join('')}</div></div>
+ <div class="bas" style="padding:10px 10px calc(10px + env(safe-area-inset-bottom));color:#fff"><p style="margin:0 0 8px;font-size:14px">Tirez les coins ou les bords pour rogner.</p>
+  <div class="row" style="gap:8px"><button id="rtG" class="grow">↺ Gauche</button><button id="rtD" class="grow">↻ Droite</button><button id="rtA" class="grow">Sens auto</button></div>
+  <div class="row" style="gap:8px;margin-top:8px"><button id="rtT" class="grow">Photo entière</button>${x.orig?'<button id="rtI" class="grow">Revenir à l\'originale</button>':''}</div></div>`;
+ const q=s=>v.querySelector(s),zone=q('#rtZ'),cv=q('#rtC'),cad=q('#rtR');let k=0,R={x:0,y:0,w:1,h:1},B={l:0,t:0,w:1,h:1},pris=null,occupe=false,res=false;
+ const place=()=>{Object.assign(cad.style,{left:B.l+R.x*B.w-2+'px',top:B.t+R.y*B.h-2+'px',width:R.w*B.w+4+'px',height:R.h*B.h+4+'px'})};
+ const cadre=()=>{const W=zone.clientWidth-36,H=zone.clientHeight-36;if(W<20||H<20)return;const z=Math.min(W/cv.width,H/cv.height);B={w:cv.width*z,h:cv.height*z};B.l=(zone.clientWidth-B.w)/2;B.t=(zone.clientHeight-B.h)/2;Object.assign(cv.style,{left:B.l+'px',top:B.t+'px',width:B.w+'px',height:B.h+'px'});place()};
+ const dess=()=>{const c=toile(src,k,1600);cv.width=c.width;cv.height=c.height;cv.getContext('2d').drawImage(c,0,0);cadre()};
+ const tour=n=>{for(let i=0;i<n;i++)R=tourne(R);k=(k+n)%4;dess()};
+ q('#rtD').onclick=()=>occupe||tour(1);q('#rtG').onclick=()=>occupe||tour(3);q('#rtT').onclick=()=>{R={x:0,y:0,w:1,h:1};place()};
+ q('#rtA').onclick=async()=>{if(occupe)return;occupe=true;const b=q('#rtA');b.textContent='Lecture…';toast('Recherche du sens du texte…',4000);
+  try{const n=await sensTexte(src);if(!v.isConnected)return;if(n<0)toast('Pas assez de texte lisible : tournez la photo à la main',5000);else{const d=(n-k+4)%4;if(d)tour(d);toast(d?'Photo redressée':'La photo est déjà dans le bon sens',3000)}}
+  catch(e){console.error(e);toast('Sens auto indisponible : '+e.message,6000)}finally{occupe=false;b.textContent='Sens auto'}};
+ zone.onpointerdown=e=>{if(!e.isPrimary||occupe)return;e.preventDefault();const b=zone.getBoundingClientRect(),px=e.clientX-b.left,py=e.clientY-b.top,l=B.l+R.x*B.w,t=B.t+R.y*B.h,r=l+R.w*B.w,d=t+R.h*B.h,m=26;
+  if(px<l-m||px>r+m||py<t-m||py>d+m)return;const mx=Math.min(m,(r-l)/3),my=Math.min(m,(d-t)/3);
+  pris={px,py,R:{...R},g:px<l+mx,d:px>r-mx,h:py<t+my,b:py>d-my};zone.setPointerCapture(e.pointerId)};
+ zone.onpointermove=e=>{if(!pris||!e.isPrimary)return;const b=zone.getBoundingClientRect(),dx=(e.clientX-b.left-pris.px)/B.w,dy=(e.clientY-b.top-pris.py)/B.h,o=pris.R,mw=Math.min(o.w,44/B.w),mh=Math.min(o.h,44/B.h),lim=(z,a,c)=>Math.max(a,Math.min(c,z));
+  if(!(pris.g||pris.d||pris.h||pris.b)){R={...o,x:lim(o.x+dx,0,1-o.w),y:lim(o.y+dy,0,1-o.h)}}
+  else{let x0=o.x,y0=o.y,x1=o.x+o.w,y1=o.y+o.h;if(pris.g)x0=lim(x0+dx,0,x1-mw);if(pris.d)x1=lim(x1+dx,x0+mw,1);if(pris.h)y0=lim(y0+dy,0,y1-mh);if(pris.b)y1=lim(y1+dy,y0+mh,1);R={x:x0,y:y0,w:x1-x0,h:y1-y0}}place()};
+ zone.onpointerup=zone.onpointercancel=()=>{pris=null};
+ const ro=new ResizeObserver(cadre);ro.observe(zone);dess();
+ const ecrire=async f=>{occupe=true;try{const y=await get('photos',id);if(!y)throw new Error('photo introuvable');await f(y);delete y.ocr;y.thumb=await reduire(y.blob,400);await put('photos',y);VUES.delete(id);res=true;history.back()}catch(e){console.error(e);occupe=false;toast('Retouche non enregistrée : '+e.message,6000)}};
+ q('#rtO').onclick=()=>{if(occupe)return;const plein=R.w>.995&&R.h>.995;if(!k&&plein)return history.back();
+  const M=(x.marques||[]).map(m=>{for(let i=0;i<k;i++)m=tourne(m);return m}),dans=m=>{const a=m.x+m.w/2,b=m.y+m.h/2;return a>=R.x&&a<=R.x+R.w&&b>=R.y&&b<=R.y+R.h},perdus=M.filter(m=>!dans(m)).length;
+  if(perdus&&!confirm(perdus+' anomalie(s) entourée(s) sont hors du cadre et seront retirées. Continuer ?'))return;
+  ecrire(async y=>{const c=toile(src,k),X=Math.round(R.x*c.width),Y=Math.round(R.y*c.height),W=Math.max(1,Math.min(c.width-X,Math.round(R.w*c.width))),H=Math.max(1,Math.min(c.height-Y,Math.round(R.h*c.height))),o=document.createElement('canvas');o.width=W;o.height=H;o.getContext('2d').drawImage(c,X,Y,W,H,0,0,W,H);
+   const b=await new Promise(ok=>o.toBlob(ok,'image/jpeg',.92));if(!b)throw new Error('mémoire insuffisante');if(!y.orig){y.orig=y.blob;y.origM=y.marques||[]}y.blob=b;
+   y.marques=M.filter(dans).map(m=>{const a=Math.max(0,(m.x-R.x)/R.w),b=Math.max(0,(m.y-R.y)/R.h),c2=Math.min(1,(m.x+m.w-R.x)/R.w),d=Math.min(1,(m.y+m.h-R.y)/R.h);return {...m,x:+a.toFixed(4),y:+b.toFixed(4),w:+(c2-a).toFixed(4),h:+(d-b).toFixed(4)}})})};
+ if(q('#rtI'))q('#rtI').onclick=()=>{if(occupe||!confirm('Revenir à la photo d\'origine ? Les anomalies entourées après la retouche seront perdues.'))return;ecrire(async y=>{y.blob=y.orig;y.marques=y.origM||[];delete y.orig;delete y.origM})};
+ const pop=()=>{removeEventListener('popstate',pop);ro.disconnect();v.remove();src.close&&src.close();fini(res)};addEventListener('popstate',pop);q('#rtX').onclick=()=>history.back()})}
 async function reduire(file,max){
  let bmp;try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){bmp=await createImageBitmap(file)}
  const k=Math.min(1,max/Math.max(bmp.width,bmp.height));const cv=document.createElement('canvas');
@@ -770,7 +1034,8 @@ V.photo=async p=>{
  const x=await get('photos',p.id);if(!x)return history.back();
  head('Photo · '+dFr(x.date),true);
  app.innerHTML=`<div class="card"><img class="full" id="im" alt="Photo du chantier">
- <button type="button" class="b w" id="ano" style="margin-top:8px">⭕ Entourer une anomalie</button><div id="anoL" class="mut" style="margin-top:6px;white-space:pre-line"></div>
+ <button type="button" class="b w" id="rot" style="margin-top:8px">🔄 Pivoter / rogner</button>
+ <div class="row" style="margin-top:8px"><button type="button" class="b grow" id="ano">⭕ Entourer une anomalie</button><button type="button" class="b grow" id="lit">🔤 Lire / traduire le texte</button></div><div id="anoL" class="mut" style="margin-top:6px;white-space:pre-line"></div>
  <label>Catégorie</label><div class="row" id="cats">${CATS.map(k=>`<button type="button" class="b ${k===x.cat?'p':''}" data-c="${k}" style="min-height:40px;padding:0 12px">${k}</button>`).join('')}</div>
  <label>Travail</label><div class="row" id="sts"><button type="button" class="b grow" data-s="oui">✓ Fait</button><button type="button" class="b grow" data-s="non">✗ Pas fait</button><button type="button" class="b" data-s="">Non précisé</button></div>
  <label for="com">Commentaire (le micro du clavier permet de dicter)</label><textarea id="com" placeholder="Ex. Batterie bloc 12 gonflée, à remplacer">${esc(x.comment)}</textarea>
@@ -779,6 +1044,8 @@ V.photo=async p=>{
  const vueA=async()=>{$('#im').src=URL.createObjectURL(await photoVue(x));$('#anoL').textContent=marqL(x).join('\n')};vueA();$('#im').style.cursor='zoom-in';$('#im').onclick=()=>visionneuse([x],0,true);
  let cat=x.cat;
  app.querySelectorAll('#cats button').forEach(b=>b.onclick=()=>{cat=b.dataset.c;app.querySelectorAll('#cats button').forEach(o=>o.classList.toggle('p',o===b))});
+ $('#rot').onclick=async()=>{if(!await retoucher(x.id))return;const y=await get('photos',x.id);if(!y||!$('#anoL'))return;Object.assign(x,{blob:y.blob,thumb:y.thumb,marques:y.marques});vueA();toast('Photo enregistrée')};
+ $('#lit').onclick=()=>lecteurTexte({photoId:x.id,titre:'Texte de la photo',champs:[['com','Ajouter au commentaire']],valeurs:async()=>({com:$('#com')?$('#com').value.trim():''}),poser:async(k,t)=>{const e=$('#com');e.value=[e.value.trim(),t].filter(Boolean).join('\n');const y=await get('photos',x.id);y.comment=e.value;await put('photos',y)}});
  $('#ano').onclick=async()=>{await entourer(x.id);const y=await get('photos',x.id);if(!y||!$('#anoL'))return;x.marques=y.marques;if(cat==='Pendant'&&y.cat==='Anomalie'){cat='Anomalie';app.querySelectorAll('#cats button').forEach(o=>o.classList.toggle('p',o.dataset.c===cat))}vueA()};
  let statut=x.statut||'';const majSt=()=>app.querySelectorAll('#sts button').forEach(o=>{o.style.background=o.dataset.s===statut?(statut==='oui'?'#1b8a4a':statut==='non'?'#c8102e':'var(--pri)'):'';o.style.color=o.dataset.s===statut?'#fff':''});majSt();
  app.querySelectorAll('#sts button').forEach(b=>b.onclick=()=>{statut=b.dataset.s;majSt()});
@@ -1035,6 +1302,7 @@ async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf
    y+=1;pdf.setDrawColor(221,227,227);pdf.setLineWidth(.2);pdf.line(M,y,PW-M,y)})}
  if(pvUn(c.prevoir)){y+=4;txt('À prévoir',{b:1,s:13,c:[11,93,99]});y+=1;for(const l of [pvUn(c.prevoir)]){if(y>270){pdf.addPage();y=M}txt(l,{s:10})}}
  if(k.suivi){y+=4;txt("Suivi de l'intervention",{b:1,s:13,c:[11,93,99]});y+=2;for(const l of k.suivi.split('\n')){if(y>250){pdf.addPage();y=M}txt(l,{s:10})}}
+ {const A=suitL(c,false);if(A.length){if(y>255){pdf.addPage();y=M}y+=4;txt('Suites à donner',{b:1,s:13,c:[11,93,99]});y+=2;for(const z of A)txt('- '+SUIT[z],{b:1})}}
  if(y>215){pdf.addPage();y=M}
  y+=4;txt('Commentaires du client',{b:1,s:13,c:[11,93,99]});y+=2;
  const y0=y;txt(k.com||'Aucun commentaire.',{x:M+3,w:CW-6});pdf.setDrawColor(221,227,227);pdf.setLineWidth(.3);pdf.rect(M,y0-2,CW,Math.max(y-y0+4,22));y=Math.max(y+4,y0+24);
@@ -1043,6 +1311,7 @@ async function ficheClient(c){await charge(JSPDF,'jspdf');const k=c.signe||{},cf
  pdf.rect(M,y,95,48);if(k.sig){const im=await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=k.sig});let w=91,h=w*im.height/im.width;if(h>44){h=44;w=h*im.width/im.height}pdf.addImage(k.sig,'JPEG',M+2,y+2,w,h)}
  else{pdf.setFontSize(10);pdf.setTextColor(150);pdf.text('Non signé',M+4,y+8)}
  const sgn=[k.sCiv??k.civ,k.sPre??k.prenom,(k.sNom??k.nom)&&(k.sNom??k.nom).toUpperCase()].filter(Boolean).join(' ');y+=52;txt(k.sig?`Signé le ${dFr(k.date)} à ${hFr(k.date)}${sgn?' par '+sgn:''}`:(sgn?'Signataire : '+sgn:''),{s:9,c:[91,102,112]});
+ for(const z of suitL(c,true))txt('Ajouté le '+dFr(c.suit[z])+', après la signature : '+SUIT[z],{s:9});
  pdf.setFontSize(8);pdf.setTextColor(91,102,112);pdf.text(net('ACTEIS ENR – Plan-de-Cuques · document généré par ACTEIS Chantier'),PW/2,290,{align:'center'});
  return new File([pdf.output('blob')],`Bon_${c.dep?fname(c.dep)+'_'+(c.ref?fname(c.ref)+'_':''):''}${fname(c.nom)}_${dIso(k.date||Date.now())}${k.sig?'_signe':''}.pdf`,{type:'application/pdf'})}
 
@@ -1161,13 +1430,37 @@ async function ocrZone(bm,z){ // z en fractions de l'image d'origine
  const w=await ocrWorker();await w.setParameters({tessedit_pageseg_mode:sw/sh>2.5?'7':'6'});const r=await w.recognize(cv);await w.setParameters({tessedit_pageseg_mode:'3'});
  return (r.data.text||'').replace(/[|]/g,'I').replace(/\s*\n\s*/g,' ').replace(/\s{2,}/g,' ').replace(/^[\s:;.,'"_\-–—]+|[\s:;,'"_\-–—]+$/g,'').trim()}
 const ETIQ_RE=/^(s\/?n|sn|serial|ser\.?|n°|no\.?|num(é|e)ro|number|type|mod(è|e)le|model|ref\.?|r(é|e)f(é|e)rence|p\/n|part|date|year|ann(é|e)e|puissance|power|de|s(é|e)rie|:)$/i;
+/* ---------- Traduction technique anglais → français, sans réseau (onduleurs, batteries, tableaux) ---------- */
+const TR_P=`low battery=Batterie faible|battery low=Batterie faible|on battery=Sur batterie|ups on battery=Onduleur sur batterie|load on battery=Charge alimentée par la batterie|load on bypass=Charge sur bypass|load on inverter=Charge sur onduleur|load on ups=Charge sur onduleur|load protected=Charge protégée|load not protected=Charge non protégée|load off=Charge non alimentée|on line=En ligne|online=En ligne|on bypass=Sur bypass|ups on bypass=Onduleur sur bypass|mains failure=Coupure réseau|mains failed=Coupure réseau|mains fault=Défaut réseau|mains ok=Réseau présent|utility failure=Coupure réseau|utility fail=Coupure réseau|power failure=Coupure d'alimentation|power supply failure=Défaut d'alimentation|over temperature=Température excessive|overtemperature=Température excessive|high temperature=Température élevée|ambient temperature high=Température ambiante élevée|emergency power off=Arrêt d'urgence|epo active=Arrêt d'urgence activé|epo activated=Arrêt d'urgence activé|emergency stop=Arrêt d'urgence|phase sequence error=Ordre des phases incorrect|wrong phase sequence=Ordre des phases incorrect|phase rotation error=Ordre des phases incorrect|phase loss=Perte de phase|phase missing=Phase manquante|end of battery life=Batterie en fin de vie|replace battery=Remplacer la batterie|replace batteries=Remplacer les batteries|battery replacement=Remplacement batterie|battery needs replacement=Batterie à remplacer|check battery=Vérifier la batterie|battery test=Test batterie|battery test failed=Test batterie en échec|battery test passed=Test batterie réussi|battery discharging=Batterie en décharge|battery charging=Batterie en charge|battery not connected=Batterie non raccordée|battery disconnected=Batterie déconnectée|no battery=Pas de batterie|end of discharge=Fin de décharge|imminent shutdown=Arrêt imminent|shutdown imminent=Arrêt imminent|general alarm=Alarme générale|common alarm=Alarme générale|summary alarm=Alarme générale|general fault=Défaut général|internal fault=Défaut interne|internal failure=Défaut interne|loss of redundancy=Perte de redondance|redundancy lost=Perte de redondance|communication lost=Communication perdue|communication loss=Perte de communication|no communication=Pas de communication|maintenance required=Maintenance nécessaire|maintenance due=Maintenance à prévoir|service required=Intervention nécessaire|contact service=Contacter le service après-vente|call service=Appeler le service après-vente|not synchronized=Non synchronisé|out of synchronization=Non synchronisé|no active alarms=Aucune alarme active|no active alarm=Aucune alarme active|no alarm=Aucune alarme|no alarms=Aucune alarme|active alarms=Alarmes actives|alarm history=Historique des alarmes|event log=Journal des événements|alarm log=Journal des alarmes|normal operation=Fonctionnement normal|normal mode=Mode normal|eco mode=Mode éco|battery mode=Mode batterie|bypass mode=Mode bypass|static bypass=Bypass statique|maintenance bypass=Bypass de maintenance|manual bypass=Bypass manuel|manual bypass closed=Bypass manuel fermé|short circuit=Court-circuit|output short circuit=Court-circuit en sortie|earth fault=Défaut d'isolement à la terre|ground fault=Défaut d'isolement à la terre|insulation fault=Défaut d'isolement|made in=Fabriqué en|date of manufacture=Date de fabrication|manufacturing date=Date de fabrication|serial number=Numéro de série|part number=Référence|high voltage=Haute tension|danger of death=Danger de mort|risk of electric shock=Risque de choc électrique|electric shock=Choc électrique|do not open=Ne pas ouvrir|do not touch=Ne pas toucher|read manual=Lire la notice|remaining time=Autonomie restante|time remaining=Autonomie restante|runtime remaining=Autonomie restante|backup time=Autonomie|run time=Autonomie|press any key=Appuyer sur une touche|out of tolerance=hors tolérance|out of range=hors plage|transfer to bypass=Transfert sur bypass|transfer inhibited=Transfert impossible|bypass locked=Bypass verrouillé|fan failure=Défaut ventilateur|fuse blown=Fusible fondu|blown fuse=Fusible fondu|breaker open=Disjoncteur ouvert|breaker tripped=Disjoncteur déclenché|switch open=Interrupteur ouvert|switch closed=Interrupteur fermé|battery breaker open=Disjoncteur batterie ouvert|battery switch open=Interrupteur batterie ouvert`;
+const TR_N=`input voltage=tension d'entrée|output voltage=tension de sortie|battery voltage=tension batterie|bypass voltage=tension du bypass|mains voltage=tension réseau|dc bus voltage=tension du bus continu|dc voltage=tension continue|ac voltage=tension alternative|dc link voltage=tension du bus continu|input current=courant d'entrée|output current=courant de sortie|battery current=courant batterie|charging current=courant de charge|discharge current=courant de décharge|input frequency=fréquence d'entrée|output frequency=fréquence de sortie|bypass frequency=fréquence du bypass|battery temperature=température batterie|ambient temperature=température ambiante|heatsink temperature=température du radiateur|internal temperature=température interne|output power=puissance de sortie|active power=puissance active|apparent power=puissance apparente|reactive power=puissance réactive|power factor=facteur de puissance|rated power=puissance nominale|nominal power=puissance nominale|rated voltage=tension nominale|rated current=courant nominal|power supply=alimentation|power module=module de puissance|control board=carte de commande|power board=carte de puissance|battery charger=chargeur batterie|battery breaker=disjoncteur batterie|battery switch=interrupteur batterie|battery fuse=fusible batterie|input breaker=disjoncteur d'entrée|output breaker=disjoncteur de sortie|bypass breaker=disjoncteur du bypass|circuit breaker=disjoncteur|input fuse=fusible d'entrée|output fuse=fusible de sortie|static switch=contacteur statique|transfer switch=inverseur de source|dc bus=bus continu|dc link=bus continu|ac capacitor=condensateur AC|dc capacitor=condensateur DC|ac capacitors=condensateurs AC|dc capacitors=condensateurs DC|neutral point=point neutre|air filter=filtre à air|ups=onduleur|inverter=onduleur (pont de sortie)|rectifier=redresseur|charger=chargeur|bypass=bypass|battery=batterie|batteries=batteries|mains=réseau|utility=réseau|input=entrée|output=sortie|load=charge|voltage=tension|current=courant|frequency=fréquence|power=puissance|temperature=température|capacity=capacité|fan=ventilateur|fans=ventilateurs|fuse=fusible|breaker=disjoncteur|switch=interrupteur|contactor=contacteur|capacitor=condensateur|capacitors=condensateurs|transformer=transformateur|thyristor=thyristor|module=module|board=carte|sensor=capteur|phase=phase|neutral=neutre|earth=terre|ground=terre|insulation=isolement|communication=communication|synchronization=synchronisation|redundancy=redondance|alarm=alarme|alarms=alarmes|warning=avertissement|event=événement|status=état|settings=réglages|display=écran|door=porte|filter=filtre|cooling=refroidissement|string=branche batterie|cell=élément|block=bloc|generator=groupe électrogène|genset=groupe électrogène|autonomy=autonomie|runtime=autonomie|time=temps|date=date|year=année|model=modèle|type=type|weight=poids|efficiency=rendement|test=test|service=service|maintenance=maintenance|system=système|unit=unité|parallel=parallèle|source=source|line=ligne|dc=DC|ac=AC|manufacturer=fabricant|charge=charge|discharge=décharge`;
+const TR_S=`not available=indisponible|not ok=non conforme|not ready=pas prêt|not connected=non raccordé|out of tolerance=hors tolérance|out of range=hors plage|too high=trop élevé|too low=trop bas|over temperature=température excessive|overtemperature=température excessive|short circuit=court-circuit|failure=défaut|failed=en défaut|fail=en défaut|fault=défaut|faulty=en défaut|error=erreur|high=valeur haute|low=valeur basse|overload=surcharge|overloaded=en surcharge|overvoltage=surtension|over voltage=surtension|undervoltage=sous-tension|under voltage=sous-tension|overcurrent=surintensité|over current=surintensité|unbalance=déséquilibre|unbalanced=déséquilibré|imbalance=déséquilibre|open=ouvert|closed=fermé|tripped=déclenché|blown=fondu|lost=perdu|loss=perte|missing=manquant|off=arrêt|on=marche|ok=correct|available=disponible|unavailable=indisponible|active=actif|activated=activé|inactive=inactif|disabled=désactivé|enabled=activé|disconnected=déconnecté|connected=raccordé|locked=verrouillé|blocked=bloqué|inhibited=interdit|normal=normal|abnormal=anormal|limit=limite|limited=limité|required=nécessaire|shutdown=arrêt|stopped=arrêté|running=en marche|starting=démarrage|ready=prêt|charging=en charge|discharging=en décharge|defective=défectueux|damaged=endommagé|expired=expiré|critical=critique|major=majeur|minor=mineur|reached=atteint|exceeded=dépassé`;
+const TR_M=`check=vérifier|replace=remplacer|press=appuyer sur|open=ouvrir|close=fermer|reset=réinitialiser|restart=redémarrer|start=démarrer|stop=arrêter|contact=contacter|call=appeler|and=et|or=ou|with=avec|without=sans|of=de|in=en|from=de|to=vers|at=à|for=pour|by=par|no=pas de|not=non|the=|a=|is=|are=|has=|been=|please=|before=avant|after=après|during=pendant`;
+let TRD=null;const trDico=()=>{if(TRD)return TRD;const f=t=>new Map(t.split('|').map(l=>{const i=l.indexOf('=');return [l.slice(0,i),l.slice(i+1)]}));TRD=[['P',f(TR_P)],['N',f(TR_N)],['S',f(TR_S)],['M',f(TR_M)]];TRD.mots=new Set(TRD.flatMap(([,m])=>[...m.keys()].flatMap(k=>k.split(' '))));return TRD};
+const trProche=(a,b)=>{if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(a.length>b.length)i++;else if(a.length<b.length)j++;else{i++;j++}}return d+(a.length-i)+(b.length-j)<=1};
+// Corrige une lettre mal lue (« BATTERV », « 0VERLOAD ») quand un seul mot connu correspond
+const trMot=w=>{const D=trDico();let k=w.toLowerCase();if(D.mots.has(k))return k;if(/[a-z]{3}/.test(k)&&/[01]/.test(k)){const z=k.replace(/0/g,'o').replace(/1/g,'i');if(D.mots.has(z))return z}if(k.length>=6&&!/\d/.test(k)){const L=[...D.mots].filter(m=>m.length>=6&&trProche(k,m));if(L.length===1)return L[0]}return k};
+function traduitLigne(t){const D=trDico();const T=[];
+ // garder entiers les codes et valeurs (F01, 400V, SN-12)
+ for(const w of t.split(/\s+/).filter(Boolean)){const m=w.match(/^([^\wÀ-ÿ]*)(.*?)([^\wÀ-ÿ%°]*)$/);if(!m[2]){T.push({b:w,k:null});continue}const n=trMot(m[2]);if(/\d/.test(m[2])&&!D.mots.has(n)){T.push({b:w,k:null});continue}const part=m[2].split(/[-\/]/);if(part.length>1&&part.every(x=>D.mots.has(trMot(x)))){part.forEach(x=>T.push({b:x,k:trMot(x)}));continue}T.push({b:m[2],k:n,fin:/[:.,;!]/.test(m[3])?m[3]:''})}
+ const out=[],inconnus=[];let connus=0;
+ for(let i=0;i<T.length;){if(T[i].k===null){out.push({c:'X',t:T[i].b});i++;continue}let ok=0;
+  for(let n=Math.min(6,T.length-i);n>0&&!ok;n--){const S=T.slice(i,i+n);if(S.some(x=>x.k===null)||S.slice(0,-1).some(x=>x.fin))continue;const k=S.map(x=>x.k).join(' ');
+   for(const [c,m] of i===0&&n===1&&T.length>1?[D[0],D[3],D[1],D[2]]:D)if(m.has(k)){if(m.get(k))out.push({c,t:m.get(k),fin:S[n-1].fin});i+=n;connus+=n;ok=1;break}}
+  if(!ok){out.push({c:'X',t:T[i].b,fin:T[i].fin});inconnus.push(T[i].b);i++}}
+ let r='';out.forEach((o,i)=>{const p=out[i-1];if(p){const dp=/[:.,;!]$/.test(r);r+=dp?' ':o.c==='S'&&(p.c==='N'||p.c==='P')?' : ':o.c==='N'&&p.c==='N'?', ':(o.c==='S'&&p.c==='S')||o.c==='P'&&p.c!=='X'?', ':' '}r+=o.t+(o.fin||'').replace(/^:/,' :')});
+ r=r.replace(/\s{2,}/g,' ').trim();return {t:r?r[0].toUpperCase()+r.slice(1):'',connus,inconnus}}
+async function traduire(txt){const L=txt.split(/\s*·\s*|\n/).filter(Boolean).map(traduitLigne),connus=L.reduce((a,l)=>a+l.connus,0),inconnus=L.flatMap(l=>l.inconnus);
+ // Phrase que le lexique ne couvre pas : traducteur intégré au navigateur, s'il existe (reste sur l'appareil)
+ if(inconnus.length&&self.Translator){try{const o={sourceLanguage:'en',targetLanguage:'fr'};if(await Translator.availability(o)==='available'){const tr=await Translator.create(o),R=[];for(const l of txt.split(/\s*·\s*|\n/).filter(Boolean))R.push(await tr.translate(l));return {t:R.join(' · '),connus:1,inconnus:[]}}}catch(e){console.warn('traducteur',e)}}
+ return {t:L.map(l=>l.t).join(' · '),connus,inconnus}}
 function lecteurTexte({photoId,titre,champs,valeurs,poser}){return new Promise(async fini=>{
  const x=await get('photos',photoId);if(!x){toast('Photo introuvable');return fini()}
  const v=document.createElement('div');v.id='lx';document.body.append(v);history.pushState({...cur,lx:1},'');
  v.innerHTML=`<div class="bar"><b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(titre||'Texte de la photo')}</b><button id="lxm" aria-label="Zoom moins">−</button><button id="lxp" aria-label="Zoom plus">+</button><button id="lxx" aria-label="Fermer">✕</button></div>
  <div class="zone" id="lxz"><div class="pg" id="lxg"><img id="lxi" alt="Photo"><div id="lxb"></div><div id="lxr" hidden></div></div></div>
  <div class="bas"><div id="lxs" class="lxs">Lecture du texte de la photo…</div>
-  <div class="row" style="gap:6px;margin:6px 0"><input id="lxt" placeholder="Texte choisi (modifiable)" autocomplete="off" autocapitalize="characters" spellcheck="false" class="grow" style="margin:0"><button type="button" id="lxe" aria-label="Effacer le texte">⌫</button><button type="button" id="lxc">✂ Encadrer</button></div>
+  <div class="row" style="gap:6px;margin:6px 0"><input id="lxt" placeholder="Texte choisi (modifiable)" autocomplete="off" autocapitalize="characters" spellcheck="false" class="grow" style="margin:0"><button type="button" id="lxe" aria-label="Effacer le texte">⌫</button></div>
+  <div class="row" style="gap:6px;margin:6px 0"><button type="button" id="lxc" class="grow">✂ Encadrer</button><button type="button" id="lxa" class="grow">Tout prendre</button><button type="button" id="lxf" class="grow">🇫🇷 Traduire</button></div>
   <div class="lxch">${champs.map(([k,l])=>`<button type="button" data-ch="${k}"><span>→ ${esc(l)}</span><small data-vv="${k}"></small></button>`).join('')}</div></div>`;
  const img=v.querySelector('#lxi'),zone=v.querySelector('#lxz'),pg=v.querySelector('#lxg'),boxes=v.querySelector('#lxb'),rect=v.querySelector('#lxr'),st=v.querySelector('#lxs'),inp=v.querySelector('#lxt'),bc=v.querySelector('#lxc');
  const url=URL.createObjectURL(x.blob);img.src=url;let zoom=1,data=null,sel=[],cadre=false,occupe=false;
@@ -1180,10 +1473,15 @@ function lecteurTexte({photoId,titre,champs,valeurs,poser}){return new Promise(a
  const tous=()=>data?data.lignes.flat():[];
  const texteSel=()=>{const o=tous();return sel.slice().sort((a,b)=>o.indexOf(a)-o.indexOf(b)).map(m=>m.t).join(' ')};
  const dessine=()=>{boxes.querySelectorAll('.mw').forEach(b=>b.classList.toggle('on',sel.includes(b._m)))};
- const choisis=(L,remplace)=>{if(remplace)sel=[];for(const m of L)if(!sel.includes(m))sel.push(m);inp.value=texteSel();dessine()};
+ const choisis=(L,remplace)=>{if(remplace)sel=[];for(const m of L)if(!sel.includes(m))sel.push(m);sansTrad();inp.value=texteSel();dessine()};
  const statut=()=>{st.textContent=cadre?'Glissez le doigt pour entourer le texte voulu (ex. le numéro de série).':data&&tous().length?'Touchez un mot pour le prendre (plusieurs mots possibles). Appui long : toute la ligne. Mal lu ? « ✂ Encadrer » et entourez la zone.':'Aucun texte repéré automatiquement : utilisez « ✂ Encadrer » et entourez le texte voulu (zoomez si besoin).'};
  bc.onclick=()=>{cadre=!cadre;bc.classList.toggle('on',cadre);pg.classList.toggle('cadre',cadre);statut()};
- v.querySelector('#lxe').onclick=()=>{sel=[];inp.value='';dessine()};
+ const vf=v.querySelector('#lxf');let orig=null;const sansTrad=()=>{orig=null;vf.textContent='🇫🇷 Traduire'};
+ v.querySelector('#lxe').onclick=()=>{sel=[];inp.value='';sansTrad();dessine()};inp.oninput=sansTrad;
+ v.querySelector('#lxa').onclick=()=>{if(!tous().length)return toast('Aucun texte repéré : utilisez « ✂ Encadrer »');sel=tous().slice();sansTrad();inp.value=data.lignes.map(L=>L.map(m=>m.t).join(' ')).join(' · ');dessine()};
+ vf.onclick=async()=>{if(orig!=null){inp.value=orig;sansTrad();return statut()}const t=inp.value.trim();if(!t)return toast('Touchez d\'abord un texte sur la photo');
+  vf.disabled=true;try{const r=await traduire(t);if(inp.value.trim()!==t)return;if(!r.connus){st.textContent='Pas de traduction pour ce texte : il est peut-être déjà en français, ou mal lu.';return}
+   orig=t;inp.value=t+' ('+r.t+')';vf.textContent='↩ Original';st.innerHTML='<b style="display:block;font-size:17px;color:#fff">'+esc(r.t)+'</b>'+esc((r.inconnus.length?'Traduction partielle, mots laissés tels quels : '+[...new Set(r.inconnus)].slice(0,6).join(', ')+'. ':'')+'Vérifiez, puis touchez le champ où le mettre.')}finally{vf.disabled=false}};
  // Encadrer une zone au doigt
  let p0=null;const pos=e=>{const b=pg.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),y:Math.max(0,Math.min(1,(e.clientY-b.top)/b.height))}};
  pg.addEventListener('pointerdown',e=>{if(!cadre||!e.isPrimary)return;e.preventDefault();pg.setPointerCapture(e.pointerId);p0=pos(e);rect.hidden=false;Object.assign(rect.style,{left:p0.x*100+'%',top:p0.y*100+'%',width:0,height:0})});
@@ -1191,13 +1489,13 @@ function lecteurTexte({photoId,titre,champs,valeurs,poser}){return new Promise(a
  pg.addEventListener('pointerup',async e=>{if(!p0)return;const p=pos(e),z={x:Math.min(p.x,p0.x),y:Math.min(p.y,p0.y),w:Math.abs(p.x-p0.x),h:Math.abs(p.y-p0.y)};p0=null;
   if(z.w<0.01||z.h<0.005){rect.hidden=true;return}
   if(occupe){toast('Lecture en cours, un instant…');return}occupe=true;st.textContent='Lecture de la zone…';
-  try{const bm=data?data.bm:await createImageBitmap(x.blob);const t=await ocrZone(bm,z);sel=[];dessine();inp.value=t;
+  try{const bm=data?data.bm:await createImageBitmap(x.blob);const t=await ocrZone(bm,z);sel=[];dessine();sansTrad();inp.value=t;
    st.textContent=t?'Lu : vérifiez/corrigez ci-dessous puis touchez le champ où le mettre.':'Rien lu dans la zone : entourez un peu plus large, ou zoomez et recommencez.'}
   catch(er){console.error(er);st.textContent='Lecture impossible : '+(navigator.onLine?er.message:'la première lecture demande du réseau')}
   occupe=false;cadre=false;bc.classList.remove('on');pg.classList.remove('cadre');setTimeout(()=>{rect.hidden=true},1500)});
  // Ranger le texte dans le champ
  v.querySelectorAll('[data-ch]').forEach(b=>b.onclick=async()=>{const t=inp.value.trim();if(!t){toast('Touchez d\'abord le texte voulu sur la photo');return}
-  await poser(b.dataset.ch,t);toast(b.querySelector('span').textContent.replace('→ ','')+' : '+t,3500);sel=[];inp.value='';dessine();majVals()});
+  await poser(b.dataset.ch,t);toast(b.querySelector('span').textContent.replace('→ ','')+' : '+t,3500);sel=[];inp.value='';sansTrad();dessine();majVals()});
  const fermer=()=>{URL.revokeObjectURL(url);v.remove();removeEventListener('popstate',pop);fini()};const pop=()=>fermer();addEventListener('popstate',pop);
  v.querySelector('#lxx').onclick=()=>history.back();
  // Lecture de toute la photo : chaque mot devient touchable
@@ -1210,7 +1508,7 @@ function lecteurTexte({photoId,titre,champs,valeurs,poser}){return new Promise(a
      if(L2[0])L2[0]={...L2[0]};choisis(L.filter(w=>L2.some(z=>z.x0===w.x0&&z.y0===w.y0)),true);if(navigator.vibrate)navigator.vibrate(30)},550)});
    const fin=()=>{clearTimeout(t);b.removeEventListener('pointermove',b._mv)};b.addEventListener('pointerup',fin);b.addEventListener('pointercancel',fin);
    b.addEventListener('contextmenu',e=>e.preventDefault());
-   b.addEventListener('click',e=>{if(cadre)return;e.stopPropagation();if(long){long=false;return}if(sel.includes(m))sel=sel.filter(z=>z!==m);else sel.push(m);inp.value=texteSel();dessine()});
+   b.addEventListener('click',e=>{if(cadre)return;e.stopPropagation();if(long){long=false;return}if(sel.includes(m))sel=sel.filter(z=>z!==m);else sel.push(m);sansTrad();inp.value=texteSel();dessine()});
    boxes.append(b)}))}
  catch(er){console.error(er);if(v.isConnected)toast('Lecture automatique impossible : '+(navigator.onLine?er.message:'la première lecture demande du réseau')+'. « ✂ Encadrer » reste possible avec du réseau la première fois.',8000)}
  occupe=false;if(v.isConnected)statut()})}
@@ -1225,7 +1523,7 @@ async function rapportClient(c,jours,format,ids,jpg,complet){
 async function dossierJson(c){
  const ps=await by('photos','c',c.id),rs=await by('reunions','c',c.id);
  const o={format:'acteis-chantier',version:1,exporte:Date.now(),chantier:c,photos:[],reunions:[]};
- for(const x of ps)o.photos.push({...x,blob:await b64(x.blob),thumb:x.thumb?await b64(x.thumb):null});
+ for(const x of ps)o.photos.push({...x,orig:undefined,origM:undefined,blob:await b64(x.blob),thumb:x.thumb?await b64(x.thumb):null});
  for(const r of rs)o.reunions.push({...r,audio:r.audio?await b64(r.audio):null,ref:r.ref?await b64(r.ref):null});
  o.docs=[];for(const d of await by('docs','c',c.id))o.docs.push({...d,blob:await b64(d.blob)});return o}
 async function exporter(c){
@@ -1593,7 +1891,7 @@ async function pousser(){
  for(const n of SYNC)for(const x of (await all(n)).filter(x=>x.dirty||x.dirty===undefined)){
   if(n==='reunions'&&x.etat==='rec')continue;
   const cid=n==='chantiers'?x.id:x.chantierId,m={...x};delete m.dirty;
-  if(n==='photos'){delete m.blob;delete m.thumb;m.blobSig=sig(x.blob);
+  if(n==='photos'){delete m.blob;delete m.thumb;delete m.orig;delete m.origM;m.blobSig=sig(x.blob);
    if(x.blob&&x.blobUp!==m.blobSig){await envoi(cid,'p_'+x.id+'.jpg',x.blob,'image/jpeg');x.blobUp=m.blobSig}}
   if(n==='reunions'){delete m.audio;delete m.ref;m.audioSig=sig(x.audio);m.refSig=sig(x.ref);
    m.audioFic=x.audio?'r_'+x.id+'_audio.'+extOf(x.mime||x.audio.type||''):null;m.refFic=x.ref?'r_'+x.id+'_meneur.'+extOf(x.refMime||x.ref.type||''):null;
@@ -1735,7 +2033,7 @@ async function tirer(){
    if(loc&&loc.maj>=o.maj){ET[cle]=it.eTag;continue}
    const nv={...(loc||{}),...o,dirty:0};
    if(n==='photos'){if(!(loc&&loc.blob&&sig(loc.blob)===o.blobSig)){const f=parNom['p_'+o.id+'.jpg'];if(!f)continue;
-     const b=await (await telecharge(f)).blob();nv.blob=new Blob([b],{type:'image/jpeg'});nv.thumb=await reduire(nv.blob,400)}
+     const b=await (await telecharge(f)).blob();nv.blob=new Blob([b],{type:'image/jpeg'});delete nv.orig;delete nv.origM;nv.thumb=await reduire(nv.blob,400)}
     nv.blobUp=o.blobSig}
    if(n==='reunions'){
     if(o.audioFic&&!(loc&&loc.audio&&sig(loc.audio)===o.audioSig)){const f=parNom[o.audioFic];if(f){badge('Réception audio…');const b=await (await telecharge(f)).blob();nv.audio=new Blob([b],{type:o.mime||b.type})}}
